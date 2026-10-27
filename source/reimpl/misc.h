@@ -1,0 +1,52 @@
+/* Declarations for misc.c / cxa.c (small bionic ABI helpers). */
+#ifndef DQV_MISC_H
+#define DQV_MISC_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include <stddef.h>
+#include <stdint.h>
+
+void __aeabi_memcpy_soloader(void *dst, const void *src, size_t n);
+void __aeabi_memmove_soloader(void *dst, const void *src, size_t n);
+void __aeabi_memset_soloader(void *dst, size_t n, int c);
+int __aeabi_atexit_soloader(void *obj, void (*dtor)(void *), void *dso);
+
+int __fpclassifyf_soloader(float x);
+int isnan_soloader(double x);
+extern int __page_size_soloader;
+extern int __data_start_dummy[4];
+int *__get_h_errno_soloader(void);
+int getdtablesize_soloader(void);
+unsigned long getauxval_soloader(unsigned long type);
+unsigned sleep_soloader(unsigned sec);
+int usleep_soloader(unsigned usec);
+int nanosleep_soloader(const void *req, void *rem);
+
+int sigsetjmp_soloader(void *env, int savemask);
+void siglongjmp_soloader(void *env, int val);
+
+void SHA1Init_soloader(void *c);
+void SHA1Update_soloader(void *c, const uint8_t *data, unsigned len);
+void SHA1Final_soloader(uint8_t digest[20], void *c);
+
+/* cxa.c */
+int __cxa_guard_acquire_soloader(volatile uint32_t *g);
+void __cxa_guard_release_soloader(volatile uint32_t *g);
+void __cxa_guard_abort_soloader(volatile uint32_t *g);
+int __cxa_atexit_soloader(void (*f)(void *), void *arg, void *dso);
+void __cxa_finalize_soloader(void *dso);
+void __cxa_pure_virtual_soloader(void);
+
+/* NDK pieces not provided by FalsoNDK */
+void *ANativeWindow_fromSurface_soloader(void *env, void *surface);
+void ANativeWindow_acquire_soloader(void *window);
+void ANativeWindow_release_soloader(void *window);
+
+#ifdef __cplusplus
+};
+#endif
+
+#endif

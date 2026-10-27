@@ -1,0 +1,13 @@
+build/
+build_*/
+.DS_Store
+.idea/
+cmake-build-*/
+lib/libc_bridge/out/
+*.so
+*.obb
+*.apk
+*.vpk
+*.self
+apk/
+assets/
