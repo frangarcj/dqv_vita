@@ -29,7 +29,7 @@ struct TMCache {
   bool valid = false;
 };
 
-struct Glyph { Font::CharInfo ci; Color32 col; };
+struct Glyph { Font::CharInfo ci; Color32 col; bool tab = false; };
 
 uint32_t NextCodepoint(const std::string& s, size_t& i) {
   unsigned char c = (unsigned char)s[i++];
@@ -96,7 +96,7 @@ void Build(TextMesh* tm, TMCache& cc) {
     Glyph g{};
     if (cp == '\t') {                                    // tabSize x the space advance
       if (!haveSpace) continue;
-      g.ci = space; g.ci.width = space.width * tm->tabSize; g.ci.vert = Rect(0, 0, 0, 0);
+      g.ci = space; g.ci.width = space.width * tm->tabSize; g.ci.vert = Rect(0, 0, 0, 0); g.tab = true;   // advance fixed up to the next tab stop below
     } else if (!font->GetCharacterInfo((uint16_t)cp, g.ci)) continue;
     Color vc = cur * tm->color;
     g.col = Color32(vc);
@@ -107,6 +107,15 @@ void Build(TextMesh* tm, TMCache& cc) {
   float pixelScale = font->pixelScale > 0 ? font->pixelScale : 0.1f;
   float scale = tm->characterSize * pixelScale;
   float lineH = font->lineSpacing * tm->lineSpacing * scale;
+  // [WP4] '\t' advances to the next tab stop (multiples of tabSize x the space advance from the line start). A fixed tabSize x space advance pushed the green
+  // "MP Cost:<tab>  2" of the spell buttons (tabSize 8) outside its 156-unit button; with tab stops the number lands at the button's right edge as designed.
+  for (auto& line : lines) {
+    float cum = 0;
+    for (Glyph& g : line) {
+      if (g.tab) { float stop = space.width * tm->tabSize; if (stop > 0.f) g.ci.width = stop - std::fmod(cum, stop); }
+      cum += g.ci.width;
+    }
+  }
   std::vector<float> widths(lines.size(), 0.f);
   float blockW = 0;
   for (size_t l = 0; l < lines.size(); l++) {

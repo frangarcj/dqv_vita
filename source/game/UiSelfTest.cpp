@@ -15,6 +15,7 @@
 namespace UiSelfTest {
 
 struct Ev { int frame; int value; bool done; };
+static std::vector<Ev> s_magic;
 static std::vector<Ev> s_press, s_open, s_tap, s_name, s_cycle, s_tour, s_soak;
 static int s_soakIdx = 0, s_soakT = -1; static MenuPortItem* s_soakItem; static short s_soakPort = 30;
 static int s_tourIdx = 0, s_tourStart = -1; static MenuPortItem* s_tourItem; static short s_tourPort = 31;
@@ -41,6 +42,7 @@ static void Load() {
     if (!strncmp(line, "ui_press=", 9)) Parse(line + 9, s_press);
     else if (!strncmp(line, "ui_open=", 8)) Parse(line + 8, s_open);
     else if (!strncmp(line, "ui_tap=", 7)) Parse(line + 7, s_tap);
+    else if (!strncmp(line, "ui_magic=", 9)) Parse(line + 9, s_magic);
     else if (!strncmp(line, "ui_soak=", 8)) Parse(line + 8, s_soak);
     else if (!strncmp(line, "ui_tour=", 8)) Parse(line + 8, s_tour);
     else if (!strncmp(line, "ui_cycle=", 9)) Parse(line + 9, s_cycle);
@@ -111,6 +113,17 @@ void Tick(int frame) {
       MenuPortSystem::LogUiMem("cycle built");
     }
   }
+  for (Ev& e : s_magic)
+    if (!e.done && frame >= e.frame) {                    // battle spell list (BattleIM type 0) filled like the native does: name + "MP Cost:<tab>  N" on 4 buttons
+      e.done = true;
+      MenuPortItem* it = dynamic_cast<MenuPortItem*>(MenuPort::CreateMenuPort(29, 1, 35));
+      if (!it) continue;
+      MenuPortSystem::s_ports[29] = it; it->m_bIgnoreDrawRequset = true;
+      static const char* names[4] = { "Frizz", "Dazzle", "Heal", "Squelch" };
+      static const char* costs[4] = { "MP Cost:\t  2", "MP Cost:\t  4", "MP Cost:\t  3", "MP Cost:\t  12" };
+      for (short b = 0; b < 4; b++) { it->SetItemCode(b, 1); it->SetItemParam(b, 0, std::string(names[b])); it->SetItemParam(b, 1, std::string(costs[b])); }
+      it->SetVisible(true);
+    }
   for (Ev& e : s_open)
     if (!e.done && frame >= e.frame) {
       e.done = true;
