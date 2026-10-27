@@ -14,6 +14,7 @@
 #include "game/Layout.hpp"
 #include "game/FieldTest.hpp"
 #include "game/BattleTest.hpp"
+#include "game/WarpTest.hpp"
 #include "game/CharaTest.hpp"
 #include "game/FxTest.hpp"
 #include "game/Levels.hpp"
@@ -55,6 +56,7 @@ int dqv_game_run() {
   Engine::SetLevelBuilder(Levels::Build);
 #ifdef DQV_DEV_TOOLS      // test scenes / scripted UI: compiled in only with -DDQV_DEV_TOOLS=ON (default for Debug builds, OFF for Release)
   if (CharaTest::Requested()) CharaTest::Create();   // WP5a dev aid: ux0:data/dqv/charatest<slot>.on -> billboard sprite test scene
+  else if (WarpTest::Requested()) { WarpTest::Create(); DemoOverlay::Create(); Levels::Build("mainData"); }   // dev aid: ux0:data/dqv/warp<slot>.on -> script of native debug hooks / Global::start* (see game/WarpTest.hpp)
   else if (BattleTest::Requested()) { BattleTest::Create(); DemoOverlay::Create(); Levels::Build("mainData"); }   // dev aid: ux0:data/dqv/battletest<slot>.on -> force a battle through the native debug hooks
   else if (FieldTest::Requested()) { FieldTest::Create(); DemoOverlay::Create(); Levels::Build("mainData"); }   // WP5c dev aid: ux0:data/dqv/fieldtest<slot>.on -> world-map viewer on top of the normal boot
   else if (FxTest::Requested()) FxTest::Create();         // WP6 dev aid: ux0:data/dqv/fxtest<slot>.on -> screen effect test scene
