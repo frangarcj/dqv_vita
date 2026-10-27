@@ -1,3 +1,4 @@
+#ifdef DQV_DEV_TOOLS
 #include "game/FldTest.hpp"
 
 #include <cmath>
@@ -140,3 +141,5 @@ void Create() {
 }
 
 }  // namespace FldTest
+
+#endif  // DQV_DEV_TOOLS

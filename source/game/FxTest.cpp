@@ -1,3 +1,4 @@
+#ifdef DQV_DEV_TOOLS
 #include "game/FxTest.hpp"
 
 #include <cstdio>
@@ -148,3 +149,5 @@ void Create() {
   (new GameObject("FxDriver"))->AddComponent<FxDriver>();
 }
 }  // namespace FxTest
+
+#endif  // DQV_DEV_TOOLS

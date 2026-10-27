@@ -3,4 +3,9 @@
 //   battle | darklamp | morning | riremito | tabi | tabirev | spot | torch | sepia | buttons | endroll | slime
 // Use with shot_frames in dqvn<slot>.cfg (tools/run_vita3k.sh: FXTEST="battle 40" SHOT_FRAMES=...).
 #pragma once
+// DQV_DEV_TOOLS (CMake option, ON for Debug / OFF for Release): without it this dev aid is compiled out and the calls are no-ops.
+#ifdef DQV_DEV_TOOLS
 namespace FxTest { bool Requested(); void Create(); }
+#else
+namespace FxTest { inline bool Requested() { return false; } inline void Create() {} }
+#endif

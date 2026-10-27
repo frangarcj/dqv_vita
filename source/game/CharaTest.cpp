@@ -1,3 +1,4 @@
+#ifdef DQV_DEV_TOOLS
 #include "game/CharaTest.hpp"
 
 #include <cmath>
@@ -84,3 +85,5 @@ void Create() {
   Object::DontDestroyOnLoad(drv);
 }
 }  // namespace CharaTest
+
+#endif  // DQV_DEV_TOOLS

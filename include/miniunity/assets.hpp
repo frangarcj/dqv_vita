@@ -128,6 +128,9 @@ struct Resources {
     else if constexpr (std::is_same_v<T, GameObject>) return dynamic_cast<T*>(Load(path, ResKind::Prefab));
     else if constexpr (std::is_same_v<T, Transform>) { GameObject* g = dynamic_cast<GameObject*>(Load(path, ResKind::Prefab)); return g ? g->transform : nullptr; }
     else return dynamic_cast<T*>(Load(path, ResKind::Any)); }
+  // WP2: bounded texture residency. If the GL copies of pack textures exceed `maxBytes`, evicts the least recently used ones that were not drawn in the last `minAgeFrames`
+  // frames (they re-upload on demand). Returns the number evicted. Called from the frame loop every 60 frames (DQV_TEX_BUDGET_MB).
+  static int EnforceTextureBudget(size_t maxBytes, uint32_t minAgeFrames = 2);
   static Object* LoadByGid(uint32_t gid);                      // pack object by id (builtin-bit ids map to engine defaults)
   // UnloadAsset: deletes the asset now and clears every reference to it (materials' textures, renderers' meshes/materials). Shaders are never deleted.
   static void UnloadAsset(Object*);

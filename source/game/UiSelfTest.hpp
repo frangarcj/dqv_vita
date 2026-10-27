@@ -8,4 +8,9 @@
 //   ui_open=FRAME:SCREEN_ID[,...]               builds MenuPortItemTable screen SCREEN_ID on a spare port (28..31) at that frame, shown permanently (m_bIgnoreDrawRequset).
 // Nothing happens unless the cfg has these keys.  tools/run_vita3k.sh writes only shot_frames, so append the lines to the cfg by hand / with UI_CFG="..." (see script).
 #pragma once
+// DQV_DEV_TOOLS (CMake option, ON for Debug / OFF for Release): without it this dev aid is compiled out and the calls are no-ops.
+#ifdef DQV_DEV_TOOLS
 namespace UiSelfTest { void Tick(int frame); }
+#else
+namespace UiSelfTest { inline void Tick(int) {} }
+#endif

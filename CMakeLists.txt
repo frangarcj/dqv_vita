@@ -184,6 +184,9 @@ vita_create_vpk(${VITA_VPKNAME}.vpk ${VITA_TITLEID} eboot.bin
                 ${CMAKE_SOURCE_DIR}/extras/livearea/startup.png sce_sys/livearea/contents/startup.png
                 ${CMAKE_SOURCE_DIR}/extras/livearea/bg0.png sce_sys/livearea/contents/bg0.png
                 ${CMAKE_SOURCE_DIR}/extras/livearea/template.xml sce_sys/livearea/contents/template.xml
+                ${CMAKE_SOURCE_DIR}/extras/cg/dqv_gray.bin cg/dqv_gray.bin
+                ${CMAKE_SOURCE_DIR}/extras/cg/dqv_sepia_scr.bin cg/dqv_sepia_scr.bin
+                ${CMAKE_SOURCE_DIR}/extras/cg/dqv_sepia_fld.bin cg/dqv_sepia_fld.bin
                 )
 
 add_custom_target(send

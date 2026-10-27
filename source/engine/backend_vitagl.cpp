@@ -70,7 +70,7 @@ bool Init(int viewW, int viewH, int viewX0, int viewY0, bool rotated90) {
   // FFP only for now: no libshacccg needed. (CG/GXP programs for the remaining shaders: see 04_SHADERS §4.)
   vglSetupGarbageCollector(0x40, 0);
   // NB: vglInit*() returns GL_TRUE only when the requested resolution had to be reduced (not a success flag).
-  if (vglInitExtended(0, DQV_DISPLAY_W, DQV_DISPLAY_H, 6 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE))
+  if (vglInitExtended(0, DQV_DISPLAY_W, DQV_DISPLAY_H, DQV_VGL_RAM_RESERVE_MB * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE))
     l_warn("vglInitExtended: display resolution fallback");
   eglSwapInterval(EGL_NO_DISPLAY, 2);          // 60 Hz panel -> 30 Hz: one GameUpdate per rendered frame (01 §1.3)
 
@@ -236,9 +236,14 @@ static bool LoadCg(int i) {
   CgProg& c = g_cg[i];
   if (c.tried) return c.prog != 0;
   c.tried = true;
+  // blob search order: the VPK (app0:cg, shipped, read-only) -> the data dir cache (ux0:data/dqv/cg, written after a runtime compile) -> compile from the embedded source
   char path[160]; snprintf(path, sizeof(path), DATA_PATH "cg/%s.bin", kCgName[i]);
+  char appPath[96]; snprintf(appPath, sizeof(appPath), "app0:cg/%s.bin", kCgName[i]);
   GLuint p = 0;
-  if (FILE* f = fopen(path, "rb")) {
+  for (const char* src : { (const char*)appPath, (const char*)path }) {
+    if (p) break;
+    FILE* f = fopen(src, "rb");
+    if (!f) continue;
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     std::vector<uint8_t> blob(n > 0 ? n : 0);
     if (n > 0 && fread(blob.data(), 1, n, f) == (size_t)n) {
@@ -247,7 +252,7 @@ static bool LoadCg(int i) {
       if (!LinkedOk(p)) { glDeleteProgram(p); p = 0; }
     }
     fclose(f);
-    if (p) l_info("CG program %s: loaded from %s", kCgName[i], path);
+    if (p) l_info("CG program %s: loaded from %s", kCgName[i], src);
   }
   if (!p) {
     p = CompileCg(i);

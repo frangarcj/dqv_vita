@@ -73,6 +73,7 @@ int dqv_game_run() {
     perf::Begin(perf::S_PACE); vita_platform::PaceFrame(); perf::End(perf::S_PACE);
     ++frame;
     perf::FrameEnd(frame);
+    if ((frame % 60) == 0) Resources::EnforceTextureBudget((size_t)DQV_TEX_BUDGET_MB * 1024 * 1024);
     for (unsigned sf : g_shotFrames)
       if (sf == frame) { char msg[64]; snprintf(msg, sizeof(msg), "VITA3K_SCREENSHOT dqvn" DQVN_SLOT_STR "_f%05u", frame); sceClibPrintf("%s\n", msg); l_info("screenshot requested at frame %u", frame); }
     if ((frame % 300) == 0) {
