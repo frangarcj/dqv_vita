@@ -83,7 +83,7 @@ Coroutine Boot::Logo() {
 Coroutine Boot::StartCo() {
   Screen::fullScreen = true;
   // GetLangages.Init(): language = English (DQV_LANG), see NativeCall::DeviceInit
-  ApplicationQuit::SystemInit("");                                    // quitmsg TextAsset: TODO(WP3) boot/quitmsg
+  { TextAsset* qm = Resources::Load<TextAsset>("boot/quitmsg"); ApplicationQuit::SystemInit(qm ? qm->text() : std::string()); }   // Boot.m_quitmsg
   {
     Coroutine i2 = Logo();
     while (i2.MoveNext()) {

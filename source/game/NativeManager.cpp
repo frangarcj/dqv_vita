@@ -25,6 +25,9 @@
 
 using namespace miniunity;
 
+// Out-of-range slot ids from the native side would be an array overrun (the C# would throw): read as null, writes are rejected in the *_load commands.
+template <class T, size_t N> static T* Slot(T* (&a)[N], int i) { return (unsigned)i < N ? a[i] : nullptr; }
+
 int NativeManager::m_input[1024];
 int NativeManager::m_output[8192];
 float NativeManager::m_output_float[8192];
@@ -48,6 +51,14 @@ NativeManager::NativeCmd NativeManager::m_cmd_tbl[NUM_CMDS] = {
   cmd_field, cmd_field_symbol, cmd_field_scale, cmd_fbx_load, cmd_fbx, cmd_map_color_rate, cmd_screen_effect, cmd_se_play, cmd_se_stop, cmd_bgm,
   cmd_particle
 };
+
+const char* NativeManager::OpName(int op) {
+  static const char* n[NUM_CMDS] = { "fld_load", "fld_color", "fld_alpha", "fld_pos", "fld_rot", "fld_common_anim", "fld_event_anim", "fld_on_off", "fld_etc", "back_color",
+    "fade", "camera", "camera_sub", "chara_load", "chara", "chara_on_off", "chara_shadow", "chara_sleep_pose", "chara_sleep_near", "chara_pose",
+    "rise_icon_load", "rise_icon", "mesh_load", "mesh", "mesh_on_off", "mesh_shader", "mesh_color", "mesh_tex_offset", "mesh_ortho", "field_load",
+    "field", "field_symbol", "field_scale", "fbx_load", "fbx", "map_color_rate", "screen_effect", "se_play", "se_stop", "bgm", "particle" };
+  return (op >= 0 && op < NUM_CMDS) ? n[op] : "?";
+}
 
 void NativeManager::Init() { NativeCall::GameInit(m_input, m_output, m_output_float, m_string); }
 void NativeManager::ResetNativePacket() { NativeCall::ResetNativePacket(m_input, m_output, m_output_float, m_string); }
@@ -122,7 +133,7 @@ void NativeManager::cmd_field_symbol() {
 }
 void NativeManager::cmd_field_scale() {
   int num = GetInt();
-  if (num >= 0) { if (m_chara[num]) Field::SetFloatingObject(m_chara[num]->m_chara); }
+  if (num >= 0) { if (Slot(m_chara, num)) Field::SetFloatingObject(m_chara[num]->m_chara); }
   else Field::SetScale(GetFloat());
 }
 void NativeManager::cmd_fld_common_anim() {
@@ -149,6 +160,7 @@ void NativeManager::cmd_fld_color() { m_fld.calculateExecSepia(); }
 
 void NativeManager::cmd_chara_load() {
   int num = GetInt(), num2 = GetInt();
+  if ((unsigned)num >= 40) { l_error("cmd_chara_load: bad slot %d", num); return; }
   if (num2 >= 0) {
     Chara* chara = new Chara(num2);
     if (btst(num2, 4096)) { chara->m_billboard_request = false; chara->SetFieldMode(); chara->SetVisible(false); }
@@ -160,7 +172,7 @@ void NativeManager::cmd_chara_load() {
 }
 void NativeManager::cmd_chara() {
   int num = GetInt();
-  Chara* chara = m_chara[num & 0xFF];
+  Chara* chara = Slot(m_chara, num & 0xFF);
   if (btst(num, 2048)) { float s = GetFloat(); if (chara) chara->SetScale(s); }
   if (btst(num, 4096)) {
     Color c; c.r = GetFloat(); c.g = GetFloat(); c.b = GetFloat(); c.a = GetFloat();
@@ -175,11 +187,11 @@ void NativeManager::cmd_chara() {
 }
 void NativeManager::cmd_chara_on_off() {
   int slot = GetInt(); int vis = GetInt();
-  if (m_chara[slot]) m_chara[slot]->SetVisible(vis != 0);
+  if (Slot(m_chara, slot)) Slot(m_chara, slot)->SetVisible(vis != 0);
 }
 void NativeManager::cmd_chara_shadow() {
   int num = GetInt();
-  Chara* chara = m_chara[num & 0xFF];
+  Chara* chara = Slot(m_chara, num & 0xFF);
   if (btst(num, 768)) { if (chara) chara->SetShadowVisible(btst(num, 256)); }
   if (btst(num, 3072)) { if (chara) chara->SetSeparateShadow(btst(num, 1024)); }
   if (btst(num, 4096)) { Vector3 v = GetVector3(); if (chara) chara->SetShadowPosition(v); }
@@ -188,16 +200,17 @@ void NativeManager::cmd_chara_shadow() {
 }
 void NativeManager::cmd_chara_sleep_pose() {
   int num = GetInt();
-  Chara* chara = m_chara[num & 0xFF];
+  Chara* chara = Slot(m_chara, num & 0xFF);
   if (btst(num, 768)) { if (chara) chara->SetSleepPose(btst(num, 256)); }
   if (btst(num, 1024)) { if (chara) chara->SetSleepDir(num >> 12); }
 }
 void NativeManager::cmd_chara_sleep_near() { int a = GetInt(); int b = GetInt(); Chara::SetSleepNear(a, b); }
-void NativeManager::cmd_chara_pose() { int num = GetInt(); if (m_chara[num & 0xFF]) m_chara[num & 0xFF]->SetTexture(num >> 8); }
+void NativeManager::cmd_chara_pose() { int num = GetInt(); if (Slot(m_chara, num & 0xFF)) Slot(m_chara, num & 0xFF)->SetTexture(num >> 8); }
 
 void NativeManager::cmd_fbx_load() {
   int num = GetInt(), num2 = GetInt();
   Debug::Log("cmd_fbx_load(%d) : %d", num, num2);
+  if ((unsigned)num >= 16) { l_error("cmd_fbx_load: bad slot %d", num); return; }
   if (num2 >= 0) {
     if (m_model[num]) { m_model[num]->Release(); delete m_model[num]; }
     m_model[num] = new FbxObject(num2);
@@ -208,7 +221,7 @@ void NativeManager::cmd_fbx_load() {
 }
 void NativeManager::cmd_fbx() {
   int num = GetInt();
-  FbxObject* f = m_model[num & 0xFF];
+  FbxObject* f = Slot(m_model, num & 0xFF);
   if (btst(num, 768)) { if (f) f->SetVisible(btst(num, 256)); }
   if (btst(num, 2048)) { Vector3 v = GetVector3(); if (f) f->SetScale(v); }
   if (btst(num, 4096)) { Color c; c.r = GetFloat(); c.g = GetFloat(); c.b = GetFloat(); c.a = GetFloat(); if (f) f->SetColor(c); }
@@ -218,20 +231,21 @@ void NativeManager::cmd_fbx() {
 }
 void NativeManager::cmd_rise_icon_load() {
   int num = GetInt(), num2 = GetInt();
-  if (num < 16) {
+  if ((unsigned)num < 16) {
     if (num2 >= 0) { if (m_rise[num]) { m_rise[num]->Release(); delete m_rise[num]; } m_rise[num] = new Riseup(num2); }
     else if (m_rise[num]) { m_rise[num]->Release(); delete m_rise[num]; m_rise[num] = nullptr; }
   }
   if (num >= 15) TouchPad::SetPadBlink(num2 >= 0);
 }
 void NativeManager::cmd_rise_icon() {
-  Riseup* r = m_rise[GetInt()];
+  Riseup* r = Slot(m_rise, GetInt());
   Vector3 p = GetVector3();
   float a = GetFloat();
   if (r) { r->SetPosition(p); if (r->m_material) r->m_material->color = Color(1.f, 1.f, 1.f, a); r->m_billboard_request = true; }
 }
 void NativeManager::cmd_mesh_load() {
   int num = GetInt(), num2 = GetInt();
+  if ((unsigned)num >= 40) { l_error("cmd_mesh_load: bad slot %d", num); return; }
   if (num2 >= 0) {
     if (m_dssa[num]) { m_dssa[num]->Release(); delete m_dssa[num]; }
     m_dssa[num] = new MeshChara(num2, num2 < 1000 ? 1 : 3);
@@ -241,7 +255,7 @@ void NativeManager::cmd_mesh_load() {
   }
 }
 void NativeManager::cmd_mesh() {
-  MeshChara* mc = m_dssa[GetInt()];
+  MeshChara* mc = Slot(m_dssa, GetInt());
   Vector3 pos = GetVector3();
   int n = GetInt();
   std::vector<Vector3> vtx(n); std::vector<Vector2> uv(n); std::vector<Color32> col(n);
@@ -263,21 +277,21 @@ void NativeManager::cmd_mesh() {
     mc->SetVisible(true);
   }
 }
-void NativeManager::cmd_mesh_on_off() { int slot = GetInt(); int vis = GetInt(); if (m_dssa[slot]) m_dssa[slot]->SetVisible(vis != 0); }
-void NativeManager::cmd_mesh_shader() { int num = GetInt(); if (m_dssa[num & 0xFF]) m_dssa[num & 0xFF]->SetShader(num >> 8); }
+void NativeManager::cmd_mesh_on_off() { int slot = GetInt(); int vis = GetInt(); if (Slot(m_dssa, slot)) m_dssa[slot]->SetVisible(vis != 0); }
+void NativeManager::cmd_mesh_shader() { int num = GetInt(); if (Slot(m_dssa, num & 0xFF)) m_dssa[num & 0xFF]->SetShader(num >> 8); }
 void NativeManager::cmd_mesh_color() {
-  MeshChara* mc = m_dssa[GetInt()];
+  MeshChara* mc = Slot(m_dssa, GetInt());
   Color c; c.r = GetFloat(); c.g = GetFloat(); c.b = GetFloat(); c.a = 1.f;
   if (mc) mc->SetColor(c);
 }
 void NativeManager::cmd_mesh_tex_offset() {
   float u = GetFloat(), v = GetFloat();
   int slot = GetInt();
-  if (m_dssa[slot]) m_dssa[slot]->SetTextureOffset(u, v);
+  if (Slot(m_dssa, slot)) m_dssa[slot]->SetTextureOffset(u, v);
 }
 void NativeManager::cmd_mesh_ortho() {
   int slot = GetInt();
-  if (m_dssa[slot] && m_dssa[slot]->m_chara) m_dssa[slot]->m_chara->layer = 11;
+  if (Slot(m_dssa, slot) && m_dssa[slot]->m_chara) m_dssa[slot]->m_chara->layer = 11;
 }
 void NativeManager::cmd_camera() {
   int a = GetInt();
@@ -360,7 +374,7 @@ void NativeManager::Update(int padPress, int padToggle) {
     for (int item : m_anim_list) {
       bool flag = false;
       if (item < 4096) { if (m_fld.IsCommonAnimationEnd(item) != 0) flag = true; }
-      else if (m_model[item & 0xFF]) flag = m_model[item & 0xFF]->IsEndAnimation();
+      else if (Slot(m_model, item & 0xFF)) flag = Slot(m_model, item & 0xFF)->IsEndAnimation();
       if (flag) { ended.push_back(item); SetInt(1); SetInt(item); }
     }
     for (int item : ended) m_anim_list.remove(item);

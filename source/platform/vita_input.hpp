@@ -3,7 +3,8 @@
  *
  *  - SceCtrl (buttons, sticks) -> the native pad word (bits of GameUpdate(press, toggle), 01 §2)
  *  - front touch (1920x1088 raw) -> logical-surface coordinates (bottom-left origin) -> Input.touches[0] with Unity phases
- *  - Start -> Input.GetKeyDown(Escape) (quit dialog flow); Select -> pointer-cursor toggle (TODO)
+ *  - Start -> Input.GetKeyDown(Escape) (quit dialog flow); Select -> pointer-cursor toggle (left stick moves a cursor, Cross = finger down)
+ *  - scripted input (headless emulator runs): ux0:data/dqv/input_script<slot>.txt, see ScriptHelp() / README "Input script"
  *
  * Poll() runs once per rendered frame (30 Hz) before the Update() pass; TouchPad.Update() (game/TouchPad.cpp) turns the
  * result into TouchPad.m_press / m_toggle exactly where the C# factUpdate() did.
@@ -22,15 +23,20 @@ enum PadBits : int {
 };
 
 struct State {
-  int held = 0;               // pad word of this frame (buttons + sticks)
-  int tapToggle = 0;          // PAD_ANY on the frame a finger is released without having moved
+  int held = 0;               // pad word of this frame (buttons + sticks); 0 while the pointer cursor is active
+  int tapToggle = 0;          // legacy: PAD_ANY on the frame a finger is released without having moved (TouchPad derives it itself now)
   bool escapeDown = false;    // Start pressed this frame
-  bool pointerToggle = false; // Select pressed this frame (pointer cursor, TODO)
+  bool pointerToggle = false; // Select pressed this frame
+  bool pointerMode = false;   // pointer cursor active
+  float pointerX = 0, pointerY = 0;   // cursor, logical surface pixels (bottom-left origin)
+  int frame = 0;              // number of Poll() calls so far (script clock)
 };
 
 void Init();
 void Poll();                  // fills Input.touches / touchCount / escapeDown and State()
 const State& GetState();
+void SetPreGame(bool pre);    // true until the first GameUpdate: any face button = a tap at the screen centre (Boot logos / title)
+bool ScriptActive();          // an input script was loaded and has events left
 
 // 06 §2: raw front-panel coordinates (0..1919, 0..1087) -> logical surface pixels, origin bottom-left. False if outside the surface.
 bool TouchToLogical(int rawX, int rawY, float* lx, float* ly);

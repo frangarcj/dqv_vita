@@ -11,6 +11,7 @@
 #include "game/Fade.hpp"
 #include "game/Global.hpp"
 #include "game/MenuParts.hpp"
+#include "game/MenuPortHost.hpp"
 #include "game/MenuPortSystem.hpp"
 #include "game/MeshChara.hpp"
 #include "game/NativeManager.hpp"
@@ -20,6 +21,7 @@
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
 #include "native/native_bridge.hpp"
+#include "platform/vita_input.hpp"
 #include "utils/logger.h"
 
 Camera* MainLoop::m_camera = nullptr;
@@ -55,13 +57,24 @@ Coroutine MainLoop::StartCo() {
 }
 
 static unsigned s_loggedFrames;
+static bool s_firstUpdate = true;
+static int s_prevFlag = -1;
+static bool s_opSeen[NativeManager::NUM_CMDS];
 
 void MainLoop::Update() {
   if ((Global::Flag & 0x30000) != 0) return;
+  if (s_firstUpdate) { s_firstUpdate = false; vita_input::SetPreGame(false); l_info("STATE f%d: first GameUpdate (pad word %03x/%03x)", Time::frameCount, TouchPad::m_press, TouchPad::m_toggle); }
   NativeManager::Update();
+  MenuPortHost::Pump();                        // keeps the native->host mailbox drained until WP4's MenuPortSystem dispatcher takes over
+  Sound::AudioTestUpdate();
+
+  // ---- state timeline (grep "STATE" in dqvn.log): Global.Flag changes, first appearance of every packet opcode, MenuPort opens (MenuPortHost) ----
+  const NativeManager::FrameStats& st = NativeManager::LastFrame();
+  if (st.flagOut != s_prevFlag) { l_info("STATE f%d: Global.Flag %05x -> %05x", st.frame, s_prevFlag < 0 ? 0 : s_prevFlag, st.flagOut); s_prevFlag = st.flagOut; }
+  for (int i = 0; i < NativeManager::NUM_CMDS; i++)
+    if (st.cmdCount[i] && !s_opSeen[i]) { s_opSeen[i] = true; l_info("STATE f%d: first op%d (%s)", st.frame, i, NativeManager::OpName(i)); }
 
   // ---- packet dumper: one line per frame (first 120 frames, then every command frame and every 30th) ----
-  const NativeManager::FrameStats& st = NativeManager::LastFrame();
   bool log = st.frame < 120 || st.nCmds > 0 || (st.frame % 30) == 0 || st.desync;
   if (log) {
     char ops[256]; int n = 0; ops[0] = 0;

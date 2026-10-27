@@ -31,6 +31,7 @@
 #include "compat/bionic.h"
 #include "compat/pthr.h"
 #include "native/asset_manager.h"
+#include "native/opensles_shim.hpp"
 #include "loader/loader.h"
 #include "loader/softfp_wrappers.hpp"
 

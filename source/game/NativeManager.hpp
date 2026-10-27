@@ -30,6 +30,7 @@ public:
   // ---- statistics for the packet dumper (per frame) ----
   struct FrameStats { int frame = 0; int nCmds = 0; int cmdCount[NUM_CMDS] = {}; int nInts = 0, nFloats = 0; int flagOut = 0; bool desync = false; };
   static const FrameStats& LastFrame() { return s_stats; }
+  static const char* OpName(int op);        // packet opcode names (02 §C), for the logs
 
 private:
   static int m_input[1024]; static int m_output[8192]; static float m_output_float[8192]; static const char* m_string[32];

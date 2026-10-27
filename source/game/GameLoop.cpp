@@ -8,30 +8,28 @@
 #include "config.h"
 #include "game/DemoOverlay.hpp"
 #include "game/Levels.hpp"
+#include "game/Sound.hpp"
 #include "miniunity.hpp"
 #include "native/packet_recorder.hpp"
+#include "platform/cfg.hpp"
 #include "platform/vita_input.hpp"
+#include "platform/vita_platform.hpp"
 #include "utils/logger.h"
 
 using namespace miniunity;
 
-// ux0:data/dqv/dqvn<slot>.cfg  (written by tools/run_vita3k.sh)   shot_frames=300,600,900  -> ask Vita3K for a screenshot of those frames
+// ux0:data/dqv/dqvn<slot>.cfg  (written by tools/run_vita3k.sh, see platform/cfg.hpp)   shot_frames=300,600,900  -> ask Vita3K for a screenshot of those frames
 static std::vector<unsigned> g_shotFrames;
 static void LoadCfg() {
-  FILE* f = fopen(RUN_CFG_PATH, "r");
-  if (!f) return;
-  char line[256];
-  while (fgets(line, sizeof(line), f)) {
-    if (strncmp(line, "shot_frames=", 12) == 0)
-      for (char* p = line + 12; *p;) { g_shotFrames.push_back((unsigned)strtoul(p, &p, 10)); while (*p == ',' || *p == ' ') p++; if (*p == '\n' || *p == '\r') break; }
-  }
-  fclose(f);
+  std::string v = Cfg::Get("shot_frames");
+  for (const char* p = v.c_str(); *p;) { g_shotFrames.push_back((unsigned)strtoul(p, (char**)&p, 10)); while (*p == ',' || *p == ' ') p++; }
 }
 
 int dqv_game_run() {
   if (!Engine::Init(DQV_LOGICAL_W, DQV_LOGICAL_H, DQV_VIEW_X0, DQV_VIEW_Y0, false)) return -1;
   l_success("Engine::Init: logical surface %dx%d at (%d,%d)", DQV_LOGICAL_W, DQV_LOGICAL_H, DQV_VIEW_X0, DQV_VIEW_Y0);
   Resources::Init(PACK_PATH);
+  vita_platform::Init();
   vita_input::Init();
   PacketRecorder::Init();
   LoadCfg();
@@ -42,6 +40,7 @@ int dqv_game_run() {
 
   unsigned frame = 0;
   while (!Application::quitRequested) {
+    vita_platform::PollFrame();
     vita_input::Poll();
     Engine::BeginFrame();
     Engine::RunUpdate();
@@ -49,11 +48,17 @@ int dqv_game_run() {
     Engine::Render();
     Engine::Present();
     Engine::EndFrame();
+    vita_platform::PaceFrame();
     ++frame;
     for (unsigned sf : g_shotFrames)
       if (sf == frame) { char msg[64]; snprintf(msg, sizeof(msg), "VITA3K_SCREENSHOT dqvn" DQVN_SLOT_STR "_f%05u", frame); sceClibPrintf("%s\n", msg); l_info("screenshot requested at frame %u", frame); }
-    if ((frame % 300) == 0) l_info("frame %u (%.1f s)", frame, Time::time);
+    if ((frame % 300) == 0) {
+      vita_platform::PaceStats ps = vita_platform::TakePaceStats();
+      l_info("frame %u (%.1f s): %u frames in window, avg %.1f ms (%.1f Hz), worst %.1f ms", frame, Time::time, ps.frames, ps.avgMs, ps.avgMs > 0 ? 1000.f / ps.avgMs : 0.f, ps.maxMs);
+    }
   }
+  l_info("quit requested after %u frames", frame);
+  Sound::SystemQuit();                                 // MainLoop.OnApplicationQuit
   Engine::Shutdown();
   return 0;
 }

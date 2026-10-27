@@ -1,30 +1,175 @@
 #include "platform/vita_input.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
 
 #include "config.h"
 #include "miniunity.hpp"
+#include "platform/cfg.hpp"
 #include "utils/logger.h"
 
 using namespace miniunity;
 
+/*
+ * Input script (headless emulator runs: Vita3K key injection does not reach the guest).  File: ux0:data/dqv/input_script<slot>.txt (read when it exists).
+ * One event per line, `#` comments.  <frame> = number of rendered frames so far (frame 0 = first Poll).  Buttons: up down left right l r cross circle triangle
+ * square start select r3.  Touch coordinates are LOGICAL surface pixels (408x544, origin bottom-left).
+ *     <F> down  <btn> [<btn>...]        hold buttons from frame F      <F> up <btn>...          release them
+ *     <F> tap   <btn>[,<btn>] [n=2]     press for n frames              <F>-<T>/<P> tap <btn>    repeat every P frames from F to T
+ *     <F> touch <x> <y> [n=3]           finger down at (x,y) for n frames and lift (a tap)      <F>-<T>/<P> touch <x> <y> [n]
+ *     <F> drag  <x0> <y0> <x1> <y1> [n=10]   finger swipe             <F> stick <lx> <ly> [<rx> <ry>]   analog sticks 0..255 (128 = centre)
+ *     <F> log   <text>                  write a marker line to the log   <F> quit                  Application.Quit() (clean end of a headless run)
+ */
 namespace vita_input {
 
 static State g_state;
 static unsigned g_prevButtons;
+static bool g_swapConfirm;
+static bool g_preGame = true;
+static int g_synthTap = 0;              // frames left of a synthesised centre tap (pre-game face button)
+
 // touch state machine (06 §2)
 static bool g_active;            // a finger is "down" from the game's point of view
 static bool g_pendingEnd;        // tap shorter than a frame: Ended is emitted next frame
 static Vector2 g_pos, g_prevPos, g_beganPos;
 static float g_moved;
+struct Sample { bool down; float x, y; };
 
+// ------------------------------------------------------------------------------------------------ script
+enum ActType { A_BTN_ON, A_BTN_OFF, A_TOUCH, A_TOUCH_UP, A_STICK, A_LOG, A_QUIT };
+struct Act { int frame; ActType type; unsigned mask; float x, y; int a, b; std::string text; };
+static std::vector<Act> g_script;
+static size_t g_scriptNext;
+static unsigned g_sButtons;                    // buttons held by the script
+static bool g_sTouchDown; static float g_sX, g_sY;
+static int g_sLx = 128, g_sLy = 128, g_sRx = 128, g_sRy = 128;
+
+static unsigned ButtonByName(const std::string& n) {
+  static const struct { const char* n; unsigned b; } t[] = {
+    {"up", SCE_CTRL_UP}, {"down", SCE_CTRL_DOWN}, {"left", SCE_CTRL_LEFT}, {"right", SCE_CTRL_RIGHT}, {"l", SCE_CTRL_LTRIGGER}, {"r", SCE_CTRL_RTRIGGER},
+    {"cross", SCE_CTRL_CROSS}, {"circle", SCE_CTRL_CIRCLE}, {"triangle", SCE_CTRL_TRIANGLE}, {"square", SCE_CTRL_SQUARE}, {"start", SCE_CTRL_START},
+    {"select", SCE_CTRL_SELECT}, {"r3", SCE_CTRL_R3}, {"l3", SCE_CTRL_L3},
+  };
+  for (auto& e : t) if (n == e.n) return e.b;
+  return 0;
+}
+static unsigned ParseButtons(const std::string& s) {      // "cross,circle"
+  unsigned m = 0; size_t p = 0;
+  while (p < s.size()) { size_t q = s.find(',', p); if (q == std::string::npos) q = s.size(); m |= ButtonByName(s.substr(p, q - p)); p = q + 1; }
+  return m;
+}
+static void Add(int f, ActType t, unsigned mask = 0, float x = 0, float y = 0, int a = 0, int b = 0, const char* text = "") { g_script.push_back({f, t, mask, x, y, a, b, text}); }
+
+static void LoadScript() {
+  char path[256];
+  snprintf(path, sizeof(path), "%sinput_script%s.txt", DATA_PATH, DQVN_SLOT_STR);
+  FILE* f = fopen(path, "r");
+  if (!f) return;
+  char line[512]; int lineNo = 0;
+  while (fgets(line, sizeof(line), f)) {
+    lineNo++;
+    char* h = strchr(line, '#'); if (h) *h = 0;
+    std::vector<std::string> w; char* sv = nullptr;
+    for (char* tk = strtok_r(line, " \t\r\n", &sv); tk; tk = strtok_r(nullptr, " \t\r\n", &sv)) w.push_back(tk);
+    if (w.size() < 2) continue;
+    int f0 = 0, f1 = 0, per = 0;
+    const std::string& fs = w[0];
+    if (sscanf(fs.c_str(), "%d-%d/%d", &f0, &f1, &per) == 3) {}
+    else { f0 = f1 = atoi(fs.c_str()); per = 1; }
+    if (per < 1) per = 1;
+    const std::string& cmd = w[1];
+    for (int fr = f0; fr <= f1; fr += per) {
+      if (cmd == "down" || cmd == "up") {
+        for (size_t i = 2; i < w.size(); i++) Add(fr, cmd == "down" ? A_BTN_ON : A_BTN_OFF, ParseButtons(w[i]));
+      } else if (cmd == "tap" && w.size() >= 3) {
+        unsigned m = ParseButtons(w[2]); int n = w.size() > 3 ? atoi(w[3].c_str()) : 2;
+        Add(fr, A_BTN_ON, m); Add(fr + std::max(n, 1), A_BTN_OFF, m);
+      } else if (cmd == "touch" && w.size() >= 4) {
+        float x = (float)atof(w[2].c_str()), y = (float)atof(w[3].c_str()); int n = w.size() > 4 ? atoi(w[4].c_str()) : 3;
+        Add(fr, A_TOUCH, 0, x, y); Add(fr + std::max(n, 1), A_TOUCH_UP);
+      } else if (cmd == "drag" && w.size() >= 6) {
+        float x0 = (float)atof(w[2].c_str()), y0 = (float)atof(w[3].c_str()), x1 = (float)atof(w[4].c_str()), y1 = (float)atof(w[5].c_str());
+        int n = w.size() > 6 ? atoi(w[6].c_str()) : 10; n = std::max(n, 2);
+        for (int i = 0; i < n; i++) Add(fr + i, A_TOUCH, 0, x0 + (x1 - x0) * i / (n - 1), y0 + (y1 - y0) * i / (n - 1));
+        Add(fr + n, A_TOUCH_UP);
+      } else if (cmd == "stick" && w.size() >= 4) {
+        Add(fr, A_STICK, 0, 0, 0, atoi(w[2].c_str()) | (atoi(w[3].c_str()) << 8), w.size() >= 6 ? (atoi(w[4].c_str()) | (atoi(w[5].c_str()) << 8)) : (128 | (128 << 8)));
+      } else if (cmd == "log") {
+        std::string t; for (size_t i = 2; i < w.size(); i++) { if (i > 2) t += ' '; t += w[i]; }
+        Add(fr, A_LOG, 0, 0, 0, 0, 0, t.c_str());
+      } else if (cmd == "quit") {
+        Add(fr, A_QUIT);
+      } else { l_warn("input script %s:%d: cannot parse '%s'", path, lineNo, cmd.c_str()); break; }
+    }
+  }
+  fclose(f);
+  std::stable_sort(g_script.begin(), g_script.end(), [](const Act& a, const Act& b) { return a.frame < b.frame; });
+  l_success("input script %s: %u events, last at frame %d", path, (unsigned)g_script.size(), g_script.empty() ? 0 : g_script.back().frame);
+}
+
+static void RunScript(int frame) {
+  while (g_scriptNext < g_script.size() && g_script[g_scriptNext].frame <= frame) {
+    const Act& a = g_script[g_scriptNext++];
+    switch (a.type) {
+      case A_BTN_ON: g_sButtons |= a.mask; break;
+      case A_BTN_OFF: g_sButtons &= ~a.mask; break;
+      case A_TOUCH: g_sTouchDown = true; g_sX = a.x; g_sY = a.y; break;
+      case A_TOUCH_UP: g_sTouchDown = false; break;
+      case A_STICK: g_sLx = a.a & 0xFF; g_sLy = (a.a >> 8) & 0xFF; g_sRx = a.b & 0xFF; g_sRy = (a.b >> 8) & 0xFF; break;
+      case A_LOG: l_info("SCRIPT f%d: %s", frame, a.text.c_str()); break;
+      case A_QUIT: l_info("SCRIPT f%d: quit", frame); Application::Quit(); break;
+    }
+  }
+}
+bool ScriptActive() { return g_scriptNext < g_script.size() || g_sButtons || g_sTouchDown; }
+
+// ------------------------------------------------------------------------------------------------ pointer cursor (Select)
+static GameObject* g_cursor[2];
+static void ShowCursor(bool on, float x, float y) {
+  if (on && !g_cursor[0]) {
+    GameObject* camGo = new GameObject("PointerCamera");
+    Camera* cam = camGo->AddComponent<Camera>();
+    cam->orthographic = true; cam->orthographicSize = Screen::height * 0.5f; cam->nearClipPlane = 0.3f; cam->farClipPlane = 1000.f;
+    cam->clearFlags = CameraClearFlags::Depth; cam->depth = 1000.f; cam->cullingMask = 1 << 13;
+    Object::DontDestroyOnLoad(camGo);
+    for (int i = 0; i < 2; i++) {
+      GameObject* q = GameObject::CreatePrimitive(PrimitiveType::Quad);
+      q->name = i ? "PointerDot" : "PointerRing";
+      q->layer = 13;
+      float s = i ? 9.f : 15.f;
+      q->transform->localScale = Vector3(s, s, 1.f);
+      Material* m = new Material(Shader::Find("Custom/FrontFade"));
+      m->color = i ? Color(1.f, 0.9f, 0.1f, 0.95f) : Color(0.f, 0.f, 0.f, 0.9f);
+      q->renderer()->setMaterial(m);
+      Object::DontDestroyOnLoad(q);
+      g_cursor[i] = q;
+    }
+  }
+  for (int i = 0; i < 2; i++) {
+    if (!g_cursor[i]) continue;
+    g_cursor[i]->renderer()->enabled = on;
+    g_cursor[i]->transform->localPosition = Vector3(x - Screen::width * 0.5f, y - Screen::height * 0.5f, 10.f + (i ? -1.f : 0.f));
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ init / physical input
 void Init() {
   sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
   sceTouchEnableTouchForce(SCE_TOUCH_PORT_FRONT);
+  g_swapConfirm = Cfg::Get("confirm") == "circle";
+  g_state.pointerX = DQV_LOGICAL_W * 0.5f; g_state.pointerY = DQV_LOGICAL_H * 0.5f;
+  LoadScript();
 }
+void SetPreGame(bool pre) { g_preGame = pre; }
 
 bool TouchToLogical(int rawX, int rawY, float* lx, float* ly) {
   float sx = (float)(rawX / 2), sy = (float)(rawY / 2);           // display pixels (integer division: raw 1087 -> 543), origin top-left
@@ -45,47 +190,35 @@ static int StickDirs(int dx, int dy /* dy: +down as on the hardware */) {
   return table[sector];
 }
 
-static void PollPad() {
-  SceCtrlData pad;
-  if (sceCtrlPeekBufferPositive(0, &pad, 1) <= 0) { g_state.held = 0; return; }
-  unsigned b = pad.buttons;
+static int ButtonsToPad(unsigned b, int lx, int ly, int rx) {
   int held = 0;
   if (b & SCE_CTRL_UP) held |= PAD_U;
   if (b & SCE_CTRL_DOWN) held |= PAD_D;
   if (b & SCE_CTRL_LEFT) held |= PAD_L;
   if (b & SCE_CTRL_RIGHT) held |= PAD_R;
-  held |= StickDirs((int)pad.lx - 128, (int)pad.ly - 128);
+  held |= StickDirs(lx - 128, ly - 128);
   if (b & SCE_CTRL_LTRIGGER) held |= PAD_ROT_L;
   if (b & SCE_CTRL_RTRIGGER) held |= PAD_ROT_R;
   if ((b & SCE_CTRL_LTRIGGER) && (b & SCE_CTRL_RTRIGGER)) held |= PAD_ROT_RESET;
   if (b & SCE_CTRL_R3) held |= PAD_ROT_RESET;                     // reset camera to north
-  int rx = (int)pad.rx - 128;
-  if (rx > 56) held |= PAD_ROT_R; else if (rx < -56) held |= PAD_ROT_L;
-  if (b & SCE_CTRL_CROSS) held |= PAD_A;                          // confirm (swap with Circle: TODO config `confirm=circle`)
-  if (b & SCE_CTRL_CIRCLE) held |= PAD_B;                         // cancel / talk
+  int rxd = rx - 128;
+  if (rxd > 56) held |= PAD_ROT_R; else if (rxd < -56) held |= PAD_ROT_L;
+  if (b & SCE_CTRL_CROSS) held |= g_swapConfirm ? PAD_B : PAD_A;  // confirm (config confirm=circle swaps with Circle)
+  if (b & SCE_CTRL_CIRCLE) held |= g_swapConfirm ? PAD_A : PAD_B; // cancel / talk
   if (b & SCE_CTRL_TRIANGLE) held |= PAD_X;                       // command menu
   if (b & SCE_CTRL_SQUARE) held |= PAD_Y;                         // area map
-  g_state.held = held;
-  g_state.escapeDown = (b & SCE_CTRL_START) && !(g_prevButtons & SCE_CTRL_START);
-  g_state.pointerToggle = (b & SCE_CTRL_SELECT) && !(g_prevButtons & SCE_CTRL_SELECT);
-  g_prevButtons = b;
+  return held;
 }
 
-static void PollTouch() {
-  // sceTouchRead returns every sample since the last call (up to N): a down+up between two frames is not lost
-  SceTouchData td[8];
-  int n = sceTouchRead(SCE_TOUCH_PORT_FRONT, td, 8);
+// Unity touch synthesis from this frame's samples (06 §2). Poll once per frame and latch: a down+up between two polls still yields Began / Ended.
+static void FeedTouch(const Sample* smp, int n) {
   bool sawDown = false, downNow = false;
   Vector2 firstDown, last = g_pos;
   for (int s = 0; s < n; s++) {
-    bool d = td[s].reportNum > 0;
-    float lx, ly;
+    bool d = smp[s].down;
     if (d) {
-      bool inside = TouchToLogical(td[s].report[0].x, td[s].report[0].y, &lx, &ly);
-      if (inside || g_active) {
-        if (!sawDown && !g_active) firstDown = Vector2(lx, ly);
-        sawDown = true; last = Vector2(lx, ly);
-      } else d = false;                    // a touch that Began in the pillars never starts a game touch
+      if (!sawDown && !g_active) firstDown = Vector2(smp[s].x, smp[s].y);
+      sawDown = true; last = Vector2(smp[s].x, smp[s].y);
     }
     downNow = d;
   }
@@ -93,10 +226,11 @@ static void PollTouch() {
   Input::touchCount = 0;
   Touch& t = Input::touches[0];
   float dt = Time::deltaTime;
+  const float tapSlop = 8.f * (float)DQV_LOGICAL_W / 450.f;       // TouchPad.s_AnyThreshold = 8 UI units (450 units across the surface)
   if (g_pendingEnd) {                      // second half of a sub-frame tap
     g_pendingEnd = false; g_active = false;
     t.phase = TouchPhase::Ended; t.position = g_pos; t.deltaPosition = Vector2(); t.deltaTime = dt; t.tapCount = 1; Input::touchCount = 1;
-    if (g_moved < 8.f) g_state.tapToggle = PAD_ANY;
+    if (g_moved < tapSlop) g_state.tapToggle = PAD_ANY;
     return;
   }
   if (!g_active) {
@@ -116,13 +250,69 @@ static void PollTouch() {
     t.phase = (delta.x != 0.f || delta.y != 0.f) ? TouchPhase::Moved : TouchPhase::Stationary;
   } else {
     t.phase = TouchPhase::Ended; g_active = false;
-    if (g_moved < 8.f) g_state.tapToggle = PAD_ANY;      // released without moving => native maps toggle 0x100 to A
+    if (g_moved < tapSlop) g_state.tapToggle = PAD_ANY;      // released without moving => native maps toggle 0x100 to A
   }
 }
 
 void Poll() {
-  PollPad();
-  PollTouch();
+  const int frame = g_state.frame++;
+  RunScript(frame);
+
+  // ---- buttons: hardware | script
+  SceCtrlData pad; memset(&pad, 0, sizeof(pad)); pad.lx = pad.ly = pad.rx = pad.ry = 128;
+  if (sceCtrlPeekBufferPositive(0, &pad, 1) <= 0) { pad.buttons = 0; pad.lx = pad.ly = pad.rx = pad.ry = 128; }
+  unsigned b = pad.buttons | g_sButtons;
+  int lx = pad.lx, ly = pad.ly, rx = pad.rx;
+  if (g_sLx != 128 || g_sLy != 128) { lx = g_sLx; ly = g_sLy; }
+  if (g_sRx != 128) rx = g_sRx;
+  unsigned edge = b & ~g_prevButtons;
+  g_prevButtons = b;
+  g_state.escapeDown = (edge & SCE_CTRL_START) != 0;
+  g_state.pointerToggle = (edge & SCE_CTRL_SELECT) != 0;
+  if (g_state.pointerToggle) {
+    g_state.pointerMode = !g_state.pointerMode;
+    l_info("pointer cursor %s", g_state.pointerMode ? "ON" : "OFF");
+    ShowCursor(g_state.pointerMode, g_state.pointerX, g_state.pointerY);
+  }
+
+  // ---- touch samples of this frame
+  Sample smp[10]; int ns = 0;
+  if (g_state.pointerMode) {
+    float dx = (float)(lx - 128) / 128.f, dy = (float)(ly - 128) / 128.f;
+    if (std::fabs(dx) < 0.15f) dx = 0.f;
+    if (std::fabs(dy) < 0.15f) dy = 0.f;
+    if (b & SCE_CTRL_LEFT) dx -= 0.6f;
+    if (b & SCE_CTRL_RIGHT) dx += 0.6f;
+    if (b & SCE_CTRL_UP) dy -= 0.6f;
+    if (b & SCE_CTRL_DOWN) dy += 0.6f;
+    g_state.pointerX = std::fmin(std::fmax(g_state.pointerX + dx * 9.f, 0.f), (float)DQV_LOGICAL_W - 1.f);
+    g_state.pointerY = std::fmin(std::fmax(g_state.pointerY - dy * 9.f, 0.f), (float)DQV_LOGICAL_H - 1.f);   // stick down = screen down = smaller y (origin bottom-left)
+    ShowCursor(true, g_state.pointerX, g_state.pointerY);
+    smp[ns++] = { (b & (SCE_CTRL_CROSS | SCE_CTRL_CIRCLE)) != 0, g_state.pointerX, g_state.pointerY };
+    g_state.held = 0;
+  } else {
+    g_state.held = ButtonsToPad(b, lx, ly, rx);
+    // pre-game (logos, title): a face button taps the screen centre for two frames
+    if (g_preGame && (edge & (SCE_CTRL_CROSS | SCE_CTRL_CIRCLE | SCE_CTRL_TRIANGLE | SCE_CTRL_SQUARE))) g_synthTap = 2;
+    if (g_synthTap > 0) { g_synthTap--; smp[ns++] = { true, DQV_LOGICAL_W * 0.5f, DQV_LOGICAL_H * 0.5f }; g_state.held = 0; }
+  }
+  if (ns == 0 && g_sTouchDown) smp[ns++] = { true, g_sX, g_sY };
+  if (ns == 0) {
+    // sceTouchRead returns every sample since the last call (up to N): a down+up between two frames is not lost
+    SceTouchData td[8];
+    int n = sceTouchRead(SCE_TOUCH_PORT_FRONT, td, 8);
+    for (int s = 0; s < n && ns < 10; s++) {
+      if (td[s].reportNum > 0) {
+        float lxp, lyp;
+        bool inside = TouchToLogical(td[s].report[0].x, td[s].report[0].y, &lxp, &lyp);
+        if (inside || g_active) smp[ns++] = { true, lxp, lyp };         // a touch that Began in the pillars never starts a game touch
+        else smp[ns++] = { false, 0, 0 };
+      } else smp[ns++] = { false, 0, 0 };
+    }
+  } else {
+    SceTouchData td[8]; sceTouchRead(SCE_TOUCH_PORT_FRONT, td, 8);       // drain
+  }
+  FeedTouch(smp, ns);
   Input::escapeDown = g_state.escapeDown;
 }
 

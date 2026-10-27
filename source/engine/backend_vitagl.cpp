@@ -10,6 +10,7 @@
 #include "utils/logger.h"
 
 #include <vitaGL.h>
+extern "C" volatile int dqv_common_dialog_active;   // game/ApplicationQuit.cpp (WP3)
 #include <algorithm>
 #include <cstring>
 #include <vector>
@@ -206,7 +207,7 @@ void EndFrameAndPresent() {
   glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
   glDisable(GL_TEXTURE_2D);
 
-  vglSwapBuffers(GL_FALSE);
+  vglSwapBuffers(dqv_common_dialog_active ? GL_TRUE : GL_FALSE);    // WP3: sceMsgDialog (ApplicationQuit) needs the common-dialog swap
 }
 
 // ------------------------------------------------------------------------------------------------ textures

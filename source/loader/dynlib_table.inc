@@ -90,9 +90,9 @@
     { "pthread_mutexattr_destroy", (uintptr_t)&pthread_mutexattr_destroy_soloader },
     { "pthread_mutexattr_init",    (uintptr_t)&pthread_mutexattr_init_soloader },
     { "pthread_mutexattr_settype", (uintptr_t)&pthread_mutexattr_settype_soloader },
-    /* --- OpenSL ES (vitasdk libOpenSLES, _opensles_user_freq = 32000 in compat/bionic.c) --- */
+    /* --- OpenSL ES (own shim over sceAudioOut; the SL_IID_* ids still come from the SDK headers/lib) --- */
     { "SL_IID_ANDROIDSIMPLEBUFFERQUEUE", (uintptr_t)&SL_IID_ANDROIDSIMPLEBUFFERQUEUE },
     { "SL_IID_ENGINE",         (uintptr_t)&SL_IID_ENGINE },
     { "SL_IID_PLAY",           (uintptr_t)&SL_IID_PLAY },
     { "SL_IID_VOLUME",         (uintptr_t)&SL_IID_VOLUME },
-    { "slCreateEngine",        (uintptr_t)&slCreateEngine },
+    { "slCreateEngine",        (uintptr_t)&dqv_slCreateEngine },   /* native/opensles_shim.cpp: own OpenSL over sceAudioOut (256 KiB audio thread, stats) */
