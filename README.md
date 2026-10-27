@@ -133,3 +133,5 @@ A cheaper middle road if the PC step turns out to be a barrier: keep the convert
 ## Credits
 TheFloW (so_util), gl33ntwine (soloader-boilerplate, FalsoJNI), Rinnegatamante (vitaGL, vitaShaRK), frangarcj (opensles), bythos14 (kubridge), the vitasdk team; UnityPy (K0lb3) for the converter.
 Dragon Quest is a trademark of Square Enix. This project contains no Square Enix game data.
+
+| `source/game/{MenuPortItemTable_NewGame,InputName,PadFocus}.*` | **WP3** (WP4b screens taken over on the New Game path: PortalButton id 74, StartNameEntry id 55 + InputName keyboard; PadFocus = physical-button navigation of every MenuPortItem screen) | New Game path + pad-only play: `tools/padonly_to_cabin.txt` is an input script that goes boot -> new game -> name -> ship cabin -> walk -> command menu with buttons only (`INPUT_SCRIPT=tools/padonly_to_cabin.txt tools/run_vita3k.sh 540 "..."`, delete ux0:data/dqv/saves<slot> first) |
