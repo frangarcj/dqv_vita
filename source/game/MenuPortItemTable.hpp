@@ -15,6 +15,7 @@
 #include "game/MenuMessage.hpp"
 #include "game/MenuParts.hpp"
 #include "game/MenuPortItem.hpp"
+#include "game/ShakeFrame.hpp"
 #include "game/TapToStart.hpp"
 #include "miniunity.hpp"
 using namespace miniunity;
@@ -50,6 +51,36 @@ public:
     explicit IBetText(TextMesh* textMesh);
   };
 
+
+  // ---- battle helpers ----
+  class BattleBar : public MenuParts::IBase {
+  public:
+    explicit BattleBar(std::shared_ptr<MenuParts::IBar> bar);
+    void RedApply();
+  private:
+    std::shared_ptr<MenuParts::IBar> m_bar; int m_value = 0;
+  };
+  class MonsterMarkList {
+  public:
+    uint32_t m_used = 0;
+    MenuParts* m_list[12];
+    explicit MonsterMarkList(MenuPortItem* item);
+    static void CalcMarkY();
+    void Reset();
+    void SetMark(int id, float x, float y);
+  private:
+    static float s_posY;
+  };
+  class MonsterNamePlate {
+  public:
+    int m_id; MonsterMarkList* m_markList; MenuPortItem* m_item; MenuParts* m_fname; TextMesh* m_text;
+    Bounds m_name; float m_size[4] = { 0, 0, 0, 0 }; float m_nameYpos = 0; Vector3 m_center = Vector3::zero; float m_yPos = 0; float m_frameHeight = 0;
+    MonsterNamePlate(MenuPortItem* item, MonsterMarkList* marks, int id);
+  private:
+    void ReceiveParameters(short code);
+  };
+  static bool BoundsIntersects(const Bounds& a, const Bounds& b);
+
   // shared helpers
   static MenuParts* Sub_BackButton(MenuPortItem* item, bool bExternalToggle = false);
   static void Sub_RootMenuButton(MenuPortItem* item, short id, short buttonId, int icon, Transform* parent, float x, float y, float z, bool bFix = false);
@@ -74,6 +105,14 @@ public:
   static Transform* Sub_SlimeTButton(MenuPortItem* item, MenuParts* parent, short bid, float x, float y);
   static MenuParts* Sub_SlimeRace_Bet(MenuPortItem* item, MenuParts* frame, short bid, short xx, short yy);
   static void Sub_SlimeEntryButton(MenuPortItem* item, MenuParts* parent, short no, float x, float y);
+  static void Sub_BattleUpStatus(MenuPortItem* item, short no, Transform* parent);
+  static void Sub_BattleAction(MenuPortItem* item, short buttonId, int icon, Transform* parent, float x, float y, float z, int W = 136, float H = 20.f, int ix = 0);
+  static Transform* Sub_BattleInfo(MenuPortItem* item, short buttonId, Transform* parent);
+  static void Sub_BattleTarget(MenuPortItem* item, short buttonId, Transform* parent, float x, float y, float z);
+  static void Sub_BattlePartyTarget(MenuPortItem* item, short buttonId, Transform* parent, float x, float y, float z);
+  static void Sub_BattleItem(MenuPortItem* item, short buttonId, Transform* parent, float x, float y, float z);
+  static void Sub_BattleTactics(MenuPortItem* item, short buttonId, Transform* parent, float x, float y, float z);
+  static void Sub_BattleMagic(MenuPortItem* item, short buttonId, Transform* parent, float x, float y, float z, int w = 136);
   // the screens, in makeFuncList order of first appearance
   static MenuPortItem* Make_Debug(short port, short type);
   static MenuPortItem* Make_YesNo(short port, short type);
@@ -99,19 +138,19 @@ public:
   static MenuPortItem* Make_WorldLargeMap(short port, short type);   // [unported]
   static MenuPortItem* Make_Config(short port, short type);
   static MenuPortItem* Make_MonsterEncyclopedia(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleUpStatus(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleRoot(short port, short type);   // [unported]
-  static MenuPortItem* Make_MonsterName(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleAction(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleTarget(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleGo(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleIM(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleInfo(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleEnemyTarget(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattlePartyTarget(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleChangeButton(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleChangeInfo(short port, short type);   // [unported]
-  static MenuPortItem* Make_BattleHoppingNumber(short port, short type);   // [unported]
+  static MenuPortItem* Make_BattleUpStatus(short port, short type);
+  static MenuPortItem* Make_BattleRoot(short port, short type);
+  static MenuPortItem* Make_MonsterName(short port, short type);
+  static MenuPortItem* Make_BattleAction(short port, short type);
+  static MenuPortItem* Make_BattleTarget(short port, short type);
+  static MenuPortItem* Make_BattleGo(short port, short type);
+  static MenuPortItem* Make_BattleIM(short port, short type);
+  static MenuPortItem* Make_BattleInfo(short port, short type);
+  static MenuPortItem* Make_BattleEnemyTarget(short port, short type);
+  static MenuPortItem* Make_BattlePartyTarget(short port, short type);
+  static MenuPortItem* Make_BattleChangeButton(short port, short type);
+  static MenuPortItem* Make_BattleChangeInfo(short port, short type);
+  static MenuPortItem* Make_BattleHoppingNumber(short port, short type);
   static MenuPortItem* Make_Casino_CoinShop(short port, short type);
   static MenuPortItem* Make_Casino_GiftList(short port, short type);
   static MenuPortItem* Make_Casino_GiftTarget(short port, short type);

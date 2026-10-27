@@ -15,7 +15,7 @@ namespace UiSelfTest {
 struct Ev { int frame; int value; bool done; };
 static std::vector<Ev> s_press, s_open, s_tap, s_name;
 static bool s_loaded;
-static short s_nextPort = 28;
+static short s_nextPort = 16;      // ports 1..15 are native's, 16..31 are ours (max 16 screens)
 
 static void Parse(const char* p, std::vector<Ev>& out) {
   while (*p && *p != '\n' && *p != '\r') {
@@ -67,6 +67,7 @@ void Tick(int frame) {
   for (Ev& e : s_open)
     if (!e.done && frame >= e.frame) {
       e.done = true;
+      if (s_nextPort > 31) { l_warn("UiSelfTest: no spare port for screen %d", e.value); continue; }
       short port = s_nextPort++;
       MenuPort* mp = MenuPort::CreateMenuPort(port, 1, (short)e.value);
       if (MenuPortItem* it = dynamic_cast<MenuPortItem*>(mp)) {
