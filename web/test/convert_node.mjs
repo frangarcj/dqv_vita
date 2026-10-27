@@ -24,10 +24,11 @@ if (pos.length !== 3) { console.error("usage: convert_node.mjs <apk> <obb> <outd
 
 const t0 = performance.now();
 let last = "";
-const rep = await runNode(pos[0], pos[1], pos[2], opt, jobs, p => {
+let rep;
+try { rep = await runNode(pos[0], pos[1], pos[2], opt, jobs, p => {
   const s = `${p.phase} ${Math.round(p.frac * 100)}%`;
   if (s !== last && (p.frac === 1 || p.frac === 0 || Math.round(p.frac * 100) % 10 === 0)) { console.log(`[${((performance.now() - t0) / 1000).toFixed(1)}s] ${s}`); last = s; }
-});
+}); } catch (e) { console.error(`ERROR${e.code ? " (" + e.code + ")" : ""}: ${e.message}`); process.exit(2); }
 console.log("timing (s):", Object.entries(rep.seconds).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(", "), `| total ${((performance.now() - t0) / 1000).toFixed(1)}`);
 for (const [f, h] of Object.entries(rep.sha256)) console.log(`${h}  pack/${f}  (${rep.sizes[f]} bytes)`);
 console.log(`${rep.objects} objects, ${rep.failures.length} failures, ${rep.warnings} warnings`);

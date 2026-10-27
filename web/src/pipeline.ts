@@ -37,7 +37,7 @@ export class InputError extends Error {
 
 export interface Options { lang: string; layout: string; skipMd5?: boolean; }
 export interface Progress { phase: Phase; frac: number; detail?: string; }
-export type Phase = "check" | "extract" | "enumerate" | "convert" | "pack" | "write";
+export type Phase = "check" | "extract" | "enumerate" | "convert" | "pack" | "write" | "obb";
 export interface Report {
   seconds: Record<string, number>;
   sha256: Record<string, string>;
@@ -45,8 +45,6 @@ export interface Report {
   objects: number; failures: string[]; warnings: number;
   sizes: Record<string, number>;
 }
-
-const log = (...a: any[]) => (globalThis as any).DQV_LOG?.(...a);
 
 async function sha256(b: Uint8Array) { return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource))); }
 
@@ -89,8 +87,8 @@ export async function convertAll(inputs: { apk: SourceHandle; obb: SourceHandle 
   for (const [name, data] of Object.entries(CG_FILES)) await sink.put("cg/" + name, data);
   await sink.put("config.txt", new TextEncoder().encode(configText(opts.lang, opts.layout)));
   // main.obb is the user's own file, copied byte for byte; runs in the background while the workers convert
-  let obbProgress = 0;
-  const obbCopy = sink.putFile("main.obb", inputs.obb, f => { obbProgress = f; });
+  let obbPct = -1;
+  const obbCopy = sink.putFile("main.obb", inputs.obb, f => { const p = Math.floor(f * 100); if (p !== obbPct) { obbPct = p; progress({ phase: "obb", frac: f }); } });
   obbCopy.catch(() => undefined);
   progress({ phase: "extract", frac: 1 });
   lap("extract");
@@ -185,7 +183,6 @@ export async function convertAll(inputs: { apk: SourceHandle; obb: SourceHandle 
   progress({ phase: "write", frac: 1 });
   await sink.close();
   lap("write");
-  log("obb copy fraction", obbProgress);
   return { seconds, sha256: sha, identical, objects: results.size, failures, warnings, sizes: psizes };
 }
 

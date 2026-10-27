@@ -35,13 +35,16 @@ You need exactly these two files (the script checks their md5):
 The OBB is in `/sdcard/Android/obb/com.square_enix.android_googleplay.dq5/` on your phone; the APK can be extracted with any APK extractor app or `adb pull $(adb shell pm path com.square_enix.android_googleplay.dq5 | cut -d: -f2) dq5.apk`.
 
 ### 3. Prepare the data on a PC (Windows, macOS or Linux)
-Needs Python 3.10+ (3.12 recommended), about 2 GB of free RAM and 1.5 GB of free disk, and internet access on first run (it creates `tools/.venv` and installs the pinned packages of `tools/requirements.txt`).
+
+**Recommended: the web page** (`web/`, no install). Open it in a modern browser (Chrome/Edge write straight into a folder; Firefox/Safari download one ZIP), select the APK and the OBB, pick language and screen layout, press Convert. Everything runs locally in the browser tab: your files are never uploaded and the site ships no game data. It needs about 1.5 GB of free RAM, finishes in well under a minute on a desktop machine and checks that the result is byte-identical to the reference conversion. Serve the `web/` folder from any static host (GitHub Pages, `python3 -m http.server -d web`) or just open `web/index.html`; details in [web/README.md](web/README.md).
+
+**Alternative: the Python script** (same output, bit for bit). Needs Python 3.10+ (3.12 recommended), about 2 GB of free RAM and 1.5 GB of free disk, and internet access on first run (it creates `tools/.venv` and installs the pinned packages of `tools/requirements.txt`).
 
 ```sh
 python3 tools/make_data.py DQ5.apk main.105.com.square_enix.android_googleplay.dq5.obb dqv_data        # add --lang ja|ko|zh-tw|zh-cn if you want another language
 ```
 
-It takes a few minutes (the asset conversion is the long part) and produces `dqv_data/`:
+Either way you get (the script takes a few minutes, the asset conversion is the long part):
 
 ```
 lib/        libdq5core.so, libsdlib_android.so   (taken unchanged from the APK)
@@ -52,7 +55,7 @@ cg/         3 precompiled shader blobs
 config.txt  user settings
 ```
 
-Copy **the contents** of `dqv_data/` to `ux0:data/dqv/` on the Vita (FTP via VitaShell, or USB). Total size ~400 MB.
+Copy **the contents** of `dqv_data/` (or of the folder you chose in the web page; or the `dqv` folder of `dqv.zip`) to `ux0:data/dqv/` on the Vita (FTP via VitaShell, or USB). Total size ~400 MB.
 
 ### 4. Install the app
 Install `dqvn.vpk` (from the [Releases](../../releases) page, or build it yourself, see below) with VitaShell. The bubble is "Dragon Quest V". The first launch takes a little longer.
@@ -98,7 +101,7 @@ Logs: `ux0:data/dqv/dqvn1.log` (errors only in the release build).
 | crash at launch / "kubridge" in the log | kubridge is not loaded: check `ux0:tai/config.txt` (`*KERNEL` section) and reboot |
 | black screen, log says `cannot open the asset pack` | `ux0:data/dqv/pack/` missing or incomplete: redo step 3 and copy **all** files |
 | log: `DevInit ... -> 0` or `cannot open main.obb` | `main.obb` missing/renamed, or it is not the main.105 OBB |
-| `make_data.py` says "md5 mismatch" | wrong game version; this port supports Google Play v1.0.3 / main.105 only (`--skip-md5` at your own risk) |
+| the web page / `make_data.py` says "md5 mismatch" | wrong game version; this port supports Google Play v1.0.3 / main.105 only (`--skip-md5` at your own risk) |
 | `make_data.py` fails in `pip install` | use Python 3.12 (`py -3.12`/`python3.12`); behind a proxy set `HTTPS_PROXY`; or install `tools/requirements.txt` yourself and pass `--no-venv` |
 | error about shaders / `libshacccg` | `ux0:data/dqv/cg/` missing (re-run step 3) or install libshacccg.suprx (see above) |
 | wrong language | edit `lang=` in `config.txt` |

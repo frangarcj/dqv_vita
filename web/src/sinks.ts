@@ -70,7 +70,7 @@ export class ZipSink implements Sink {
   result: Blob | null = null;
   private dos: { time: number; date: number };
 
-  constructor() {
+  constructor(private prefix = "") {
     const d = new Date();
     this.dos = { time: d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, date: (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate() };
   }
@@ -78,7 +78,7 @@ export class ZipSink implements Sink {
   private append(...parts: BlobPart[]) { this.blob = new Blob([this.blob, ...parts]); }
 
   private async entry(path: string, body: () => Promise<{ crc: number; size: number; part: Blob | Uint8Array }>) {
-    const name = this.enc.encode(path);
+    const name = this.enc.encode(this.prefix + path);
     const lh = new Uint8Array(30 + name.length), v = new DataView(lh.buffer);
     v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0x0808, true);      // data descriptor + utf-8 names
     v.setUint16(10, this.dos.time, true); v.setUint16(12, this.dos.date, true); v.setUint16(26, name.length, true);

@@ -48,7 +48,7 @@ and screenshots are requested by the app itself at the given *frame numbers* (`u
 
 * Debug builds log everything (`l_debug/info/warn/success`, file reopened per line so a crash loses nothing); Release only errors. `-DDQV_FAST_BOOT=OFF` restores the real logo timing (1 s / 3 s / 1 s).
 * Packet trace: create `ux0:data/dqv/trace.on`, run, then `tools/pktdump.py <fs>/ux0/data/dqv/trace` (per-frame summary, flags desynchronised streams).
-* `tools/check_imports.py` checks `source/loader/dynlib_table.inc` against `refs/imports_*.txt`. `tools/convert/` = pack converter (Python, venv in `../tools/venv`), format in `tools/convert/FORMAT.md`, `make -C tools/convert test PACK=...` validates a pack with the runtime loader.
+* `tools/check_imports.py` checks `source/loader/dynlib_table.inc` against `refs/imports_*.txt`. `tools/convert/` = pack converter (Python, venv in `../tools/venv`), format in `tools/convert/FORMAT.md`; `web/` = TypeScript port of the same converter that runs in the browser (end-user setup page, see `web/README.md`; it must stay byte-identical to `tools/convert`: after changing either, run `node web/test/convert_node.mjs` and compare), `make -C tools/convert test PACK=...` validates a pack with the runtime loader.
 * Data layout (`ux0:data/dqv/`, shared with `port/`): `lib/*.so`, `main.obb`, `assets/filelist.bin`, `pack/` (199 MB), `saves/` (DevInit save dir), `dqvn.log`, optional `trace.on`, `trace/`, `dqvn.cfg`.
 * Constants (paths, load addresses, 408x544 logical size, language, device info) are in `source/config.h`.
 
