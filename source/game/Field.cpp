@@ -1,6 +1,7 @@
 // game/Field.cpp -- OWNER: WP5c.  Port of Field.cs (world map grid + symbols).  FieldSet() is the native libdq5core function (PowerVR half-texel bias chosen by the
 // deviceInfo given to DevInit): it fills the 4000 UVs (4 per quad, 25 quads per row).
 #include "game/Layout.hpp"
+#include "native/field_patch.hpp"
 #include "game/Field.hpp"
 
 #include <algorithm>
@@ -36,17 +37,18 @@ bool LiveSym(int c) { return c >= 0 && c < 114 && m_symbols[c] != nullptr; }
 }  // namespace
 
 void Field::Init() {
-  std::vector<Vector3> array(4000);
-  std::vector<int> array2(6000);
+  const int cols = NativeCall::FieldCols(NativeCall::g_fieldPatched);       // 25 (original) or 59 (landscape patch, native/field_patch.cpp)
+  std::vector<Vector3> array(cols * c_sizeH * 4);
+  std::vector<int> array2(cols * c_sizeH * 6);
   m_objRot.SetEulerAngles(Vector3(90.f, 0.f, 0.f));
-  m_uv.assign(4000, Vector2());
+  m_uv.assign(cols * c_sizeH * 4, Vector2());
   if (MainLoop::m_camera) MainLoop::m_camera->enabled = false;
   GameObject* camGo = new GameObject("FieldCamera");
   m_camera = camGo->AddComponent<Camera>();
   m_camera->orthographic = true;
   m_camera->rect = Layout::WorldRect();
   m_orthoOriginalSize = 128.f / Layout::Aspect(m_camera->aspect());
-  if (Layout::Wide())      // native FieldData::drawBlock always sends 21 x 33 tiles (336 x 528 units): never show more than ~300 units across
+  if (Layout::Wide() && !NativeCall::g_fieldPatched)      // unpatched native FieldData::drawBlock sends 25 x 38 tiles (400 x 608 units): never show more than ~300 units across
     m_orthoOriginalSize = std::min(m_orthoOriginalSize, 150.f / m_camera->aspect());
   m_camera->orthographicSize = m_orthoOriginalSize;
   m_camera->cullingMask = 512;
@@ -66,7 +68,7 @@ void Field::Init() {
   int num = 0, num2 = 0, num3 = 0, num4 = 0;
   while (num < c_sizeH) {
     int num5 = 0, num6 = 0;
-    while (num5 < c_sizeW) {
+    while (num5 < cols) {
       array2[num3++] = num2; array2[num3++] = num2 + 1; array2[num3++] = num2 + 3;
       array2[num3++] = num2 + 3; array2[num3++] = num2 + 1; array2[num3++] = num2 + 2;
       array[num2++].Set((float)num6, 0.f, (float)num4);
@@ -153,6 +155,7 @@ void Field::RemoveFloatingObject(GameObject* target) {
 void Field::SetIndexList(int startX, int startY, int width, const std::vector<int>& index1d) {
   if (!m_field || !m_mesh || width <= 0) return;
   int y_size = (int)index1d.size() / width;
+  { static bool logged; if (!logged) { logged = true; l_info("Field::SetIndexList: startX %d startY %d width %d rows %d (mesh %d cols, patched=%d)", startX, startY, width, y_size, NativeCall::FieldCols(NativeCall::g_fieldPatched), (int)NativeCall::g_fieldPatched); } }
   if (m_bScaling) width |= 0x10000000;
   m_field->transform->localPosition = Vector3((float)(startX * 16), -50.f, (float)(startY * -16));
   if (NativeCall::FieldSet && NativeCall::IsBound()) {

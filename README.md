@@ -68,6 +68,7 @@ Install `dqvn.vpk` (from the [Releases](../../releases) page, or build it yourse
 | `battle_layout` | `large` (default), `panorama`, `panel`, `band` | landscape battles: whole-surface 3D view with the zoom auto-fitted to the monsters / fixed `battle_zoom` / no zoom / the original 4:3 band |
 | `battle_zoom` | `100`..`175` (default 150) | zoom of `battle_layout=panorama` |
 | `battle_speed` | `1` (default)..`4` | run the battle logic and animations N times faster (battles only) |
+| `field_patch` | `1` (default), `0` | landscape: patch libdq5core so the world map draws a 59-column tile block (needed for the full 960 px width); `0` = limit the camera instead |
 
 ## Controls
 | Button | Field | Menus |

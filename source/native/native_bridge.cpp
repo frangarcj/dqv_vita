@@ -1,4 +1,7 @@
 #include "native/native_bridge.hpp"
+#include "game/Layout.hpp"
+#include "platform/cfg.hpp"
+#include "native/field_patch.hpp"
 
 #include <cstring>
 #include "config.h"
@@ -28,6 +31,7 @@ void (*LoadFileList_JNI)(void*, void*, void*);
 
 int s_deviceInfo = DQV_DEVICE_INFO;
 static bool g_bound;
+bool g_fieldPatched = false;
 
 template <class F>
 static bool bind(F& fn, const char* sym) {
@@ -58,6 +62,7 @@ bool Bind() {
     DebugSetValue = reinterpret_cast<void (*)(int, unsigned, unsigned)>(loader_symbol("dq5core", "DebugSetValue"));
     DebugGetValue = reinterpret_cast<void (*)(int, unsigned*)>(loader_symbol("dq5core", "DebugGetValue"));
     g_bound = ok;
+    if (ok && Layout::Wide() && Cfg::GetInt("field_patch", 1)) g_fieldPatched = PatchFieldBlock();     // landscape: wider world-map tile block (field_patch.cpp)
     if (ok) l_success("libdq5core: all %d entry points bound", 14);
     return ok;
 }
