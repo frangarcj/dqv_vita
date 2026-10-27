@@ -13,7 +13,7 @@
 namespace UiSelfTest {
 
 struct Ev { int frame; int value; bool done; };
-static std::vector<Ev> s_press, s_open, s_tap;
+static std::vector<Ev> s_press, s_open, s_tap, s_name;
 static bool s_loaded;
 static short s_nextPort = 28;
 
@@ -36,6 +36,7 @@ static void Load() {
     if (!strncmp(line, "ui_press=", 9)) Parse(line + 9, s_press);
     else if (!strncmp(line, "ui_open=", 8)) Parse(line + 8, s_open);
     else if (!strncmp(line, "ui_tap=", 7)) Parse(line + 7, s_tap);
+    else if (!strncmp(line, "ui_name=", 8)) Parse(line + 8, s_name);
   }
   fclose(f);
   if (!s_press.empty() || !s_open.empty()) l_info("UiSelfTest: %d presses, %d screens scripted", (int)s_press.size(), (int)s_open.size());
@@ -52,6 +53,16 @@ void Tick(int frame) {
       if (!it) { l_warn("UiSelfTest: tap %d: no item port", e.value); continue; }
       for (MenuParts* b : it->m_buttonList)
         if (b->m_buttonId == e.value % 1000) { it->Send(1, b->m_buttonId, b->m_gamepad); l_info("UiSelfTest: tap port %d button %d (pad %d) at frame %d", e.value / 1000, (int)b->m_buttonId, (int)b->m_gamepad, frame); break; }
+    }
+  for (Ev& e : s_name)
+    if (!e.done && frame >= e.frame) {                    // stands in for InputName (WP4b): the "name confirmed" reply [2, len] + [UTF-8 bytes]
+      e.done = true;
+      MenuPortItem* it = dynamic_cast<MenuPortItem*>(MenuPortSystem::s_ports[e.value]);
+      if (!it) { l_warn("UiSelfTest: name %d: no item port", e.value); continue; }
+      static const unsigned char name[] = { 'T', 'e', 's', 't', 'e', 'r' };
+      it->Send(2, (short)sizeof(name));
+      it->SendBytes('T', 'e', 's', 't', 'e', 'r');
+      l_info("UiSelfTest: name entry answer sent on port %d at frame %d", e.value, frame);
     }
   for (Ev& e : s_open)
     if (!e.done && frame >= e.frame) {

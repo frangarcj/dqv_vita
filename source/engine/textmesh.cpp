@@ -130,7 +130,7 @@ void Build(TextMesh* tm, TMCache& cc) {
         float u0 = ci.uv.x, u1 = ci.uv.x + ci.uv.width;
         float vT = std::max(ci.uv.y, ci.uv.y + ci.uv.height), vB = std::min(ci.uv.y, ci.uv.y + ci.uv.height);
         Vector2 uvTL, uvTR, uvBR, uvBL;
-        if (!ci.flipped) { uvTL = Vector2(u0, vT); uvTR = Vector2(u1, vT); uvBR = Vector2(u1, vB); uvBL = Vector2(u0, vB); }
+        if (!ci.flipped) { uvTL = Vector2(u0, vB); uvTR = Vector2(u1, vB); uvBR = Vector2(u1, vT); uvBL = Vector2(u0, vT); }   // [WP4a] V swapped: verified upright on the EN font in Vita3K (was upside-down glyphs). `flipped` branch NOT re-verified
         else             { uvTL = Vector2(u1, vT); uvTR = Vector2(u1, vB); uvBR = Vector2(u0, vB); uvBL = Vector2(u0, vT); }
         int b = (int)V.size();
         V.push_back(Vector3(x0, yt, tm->offsetZ)); UV.push_back(uvTL); C.push_back(g.col);

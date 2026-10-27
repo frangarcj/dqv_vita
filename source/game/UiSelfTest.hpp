@@ -2,6 +2,7 @@
 //   ui_press=FRAME:PADBITS[,FRAME:PADBITS...]   ORs PADBITS into TouchPad::m_externalToggle at that Time.frameCount (A = 16, B = 32, X = 64, Y = 128, U/D/L/R = 1/2/4/8),
 //                                               i.e. a scripted "button press" that reaches GameUpdate like a real one (works while Global.Flag has no fade/pause bits).
 //   ui_tap=FRAME:PORT*1000+BUTTONID[,...]       simulates a touch release on that MenuPortItem button (sends [1, buttonId, gamepad] to native exactly like MenuPortItem.Update).
+//   ui_name=FRAME:PORT                          answers the name-entry screen (InputName, WP4b) with "Tester": Send(2,len) + SendBytes(utf8).
 //   ui_open=FRAME:SCREEN_ID[,...]               builds MenuPortItemTable screen SCREEN_ID on a spare port (28..31) at that frame, shown permanently (m_bIgnoreDrawRequset).
 // Nothing happens unless the cfg has these keys.  tools/run_vita3k.sh writes only shot_frames, so append the lines to the cfg by hand / with UI_CFG="..." (see script).
 #pragma once
