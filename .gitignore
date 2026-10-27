@@ -16,3 +16,4 @@ cmake-build-*/
 /trace/
 __pycache__/
 tools/convert/test_pack
+build-host/

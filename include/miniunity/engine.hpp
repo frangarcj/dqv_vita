@@ -1,10 +1,16 @@
 // miniunity/engine.hpp -- engine lifecycle entry points.         OWNER: WP1 (RunUpdate/LateUpdate/LoadLevel), WP2 (Init/Render/Present)
 #pragma once
+#include <vector>
 #include "miniunity/coroutine.hpp"
+#include "miniunity/object.hpp"
 
 namespace miniunity {
 
 void StartCoroutine(Coroutine c);          // free-standing runner (no owner): resumes once per frame after Update(); honours WaitForSeconds using Time.deltaTime
+
+// Prefab MonoBehaviours: Resources.Load builds `MonoBehaviour` property lists into the component registered under the script class name (fields are NOT applied,
+// the owner of the class reads what it needs). Unregistered scripts are skipped.
+void RegisterScriptFactory(const char* className, Component* (*factory)());
 
 namespace Engine {
   // vitaGL set-up, logical screen = viewW x viewH placed at (viewX0,viewY0) on the 960x544 display (06 §1).
@@ -19,6 +25,12 @@ namespace Engine {
   using LevelBuilder = void (*)(const char* name);
   void SetLevelBuilder(LevelBuilder b);    // game/Levels.cpp registers Level0::Build / MainData::Build here
   void Shutdown();
+  // ---- WP1 additions
+  // Instantiates a pack scene prefab ("scene/level0", "scene/maindata": several roots) and returns the root GameObjects in order (scene objects, not assets).
+  std::vector<GameObject*> InstantiateScene(const char* resPath);
+  // Debug aid: runs the engine self tests (pack prefab/mesh/material/anim/skin/leak checks, results in the log) when the file ux0:data/dqv/enginetest.on exists.
+  // Returns true if tests ran. Call once after Resources::Init().
+  bool RunSelfTestsIfRequested();
 }
 
 }  // namespace miniunity

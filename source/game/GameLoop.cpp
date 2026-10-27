@@ -30,6 +30,7 @@ int dqv_game_run() {
   l_success("Engine::Init: logical surface %dx%d at (%d,%d)", DQV_LOGICAL_W, DQV_LOGICAL_H, DQV_VIEW_X0, DQV_VIEW_Y0);
   Resources::Init(PACK_PATH);
   vita_platform::Init();
+  Engine::RunSelfTestsIfRequested();                 // WP1 debug aid: ux0:data/dqv/enginetest.on -> engine self tests (results in the log)
   vita_input::Init();
   PacketRecorder::Init();
   LoadCfg();

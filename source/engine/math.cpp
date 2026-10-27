@@ -83,6 +83,27 @@ Quaternion Quaternion::LookRotation(Vector3 fwd, Vector3 up) {
   Vector3 u = Vector3::Cross(f, r);
   return FromBasis(r, u, f);
 }
+Quaternion Quaternion::normalized() const {
+  float n = std::sqrt(x * x + y * y + z * z + w * w);
+  if (n < 1e-12f) return identity;
+  Quaternion q; q.x = x / n; q.y = y / n; q.z = z / n; q.w = w / n; return q;
+}
+Quaternion Quaternion::Lerp(Quaternion a, Quaternion b, float t) {
+  t = std::clamp(t, 0.f, 1.f);
+  if (Dot(a, b) < 0) { b.x = -b.x; b.y = -b.y; b.z = -b.z; b.w = -b.w; }
+  Quaternion q; q.x = a.x + (b.x - a.x) * t; q.y = a.y + (b.y - a.y) * t; q.z = a.z + (b.z - a.z) * t; q.w = a.w + (b.w - a.w) * t;
+  return q.normalized();
+}
+Quaternion Quaternion::Slerp(Quaternion a, Quaternion b, float t) {
+  t = std::clamp(t, 0.f, 1.f);
+  float d = Dot(a, b);
+  if (d < 0) { b.x = -b.x; b.y = -b.y; b.z = -b.z; b.w = -b.w; d = -d; }
+  if (d > 0.9995f) return Lerp(a, b, t);
+  float th = std::acos(std::min(d, 1.f)), s = std::sin(th);
+  float wa = std::sin((1 - t) * th) / s, wb = std::sin(t * th) / s;
+  Quaternion q; q.x = a.x * wa + b.x * wb; q.y = a.y * wa + b.y * wb; q.z = a.z * wa + b.z * wb; q.w = a.w * wa + b.w * wb;
+  return q;
+}
 Vector3 Quaternion::eulerAngles() const {
   // R = Ry(y) Rx(x) Rz(z)   =>   R12 = -sin x
   float xx = x, yy = y, zz = z, ww = w;
@@ -107,6 +128,42 @@ Color32::Color32(const Color& c) : r(To8(c.r)), g(To8(c.g)), b(To8(c.b)), a(To8(
 Vector3 Bounds::size() const { return extents * 2.f; }
 Vector3 Bounds::min() const { return center - extents; }
 Vector3 Bounds::max() const { return center + extents; }
+
+void Bounds::Encapsulate(Vector3 p) {
+  Vector3 mn = min(), mx = max();
+  mn.x = std::min(mn.x, p.x); mn.y = std::min(mn.y, p.y); mn.z = std::min(mn.z, p.z);
+  mx.x = std::max(mx.x, p.x); mx.y = std::max(mx.y, p.y); mx.z = std::max(mx.z, p.z);
+  center = (mn + mx) * 0.5f; extents = (mx - mn) * 0.5f;
+}
+Vector3 Matrix4x4::MultiplyPoint3x4(Vector3 p) const {
+  return Vector3(m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13], m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]);
+}
+Vector3 Matrix4x4::MultiplyVector(Vector3 p) const {
+  return Vector3(m[0] * p.x + m[4] * p.y + m[8] * p.z, m[1] * p.x + m[5] * p.y + m[9] * p.z, m[2] * p.x + m[6] * p.y + m[10] * p.z);
+}
+Matrix4x4 Matrix4x4::inverse() const {
+  // cofactor expansion (MESA gluInvertMatrix), column-major in/out
+  const float* a = m; float inv[16];
+  inv[0] = a[5]*a[10]*a[15] - a[5]*a[11]*a[14] - a[9]*a[6]*a[15] + a[9]*a[7]*a[14] + a[13]*a[6]*a[11] - a[13]*a[7]*a[10];
+  inv[4] = -a[4]*a[10]*a[15] + a[4]*a[11]*a[14] + a[8]*a[6]*a[15] - a[8]*a[7]*a[14] - a[12]*a[6]*a[11] + a[12]*a[7]*a[10];
+  inv[8] = a[4]*a[9]*a[15] - a[4]*a[11]*a[13] - a[8]*a[5]*a[15] + a[8]*a[7]*a[13] + a[12]*a[5]*a[11] - a[12]*a[7]*a[9];
+  inv[12] = -a[4]*a[9]*a[14] + a[4]*a[10]*a[13] + a[8]*a[5]*a[14] - a[8]*a[6]*a[13] - a[12]*a[5]*a[10] + a[12]*a[6]*a[9];
+  inv[1] = -a[1]*a[10]*a[15] + a[1]*a[11]*a[14] + a[9]*a[2]*a[15] - a[9]*a[3]*a[14] - a[13]*a[2]*a[11] + a[13]*a[3]*a[10];
+  inv[5] = a[0]*a[10]*a[15] - a[0]*a[11]*a[14] - a[8]*a[2]*a[15] + a[8]*a[3]*a[14] + a[12]*a[2]*a[11] - a[12]*a[3]*a[10];
+  inv[9] = -a[0]*a[9]*a[15] + a[0]*a[11]*a[13] + a[8]*a[1]*a[15] - a[8]*a[3]*a[13] - a[12]*a[1]*a[11] + a[12]*a[3]*a[9];
+  inv[13] = a[0]*a[9]*a[14] - a[0]*a[10]*a[13] - a[8]*a[1]*a[14] + a[8]*a[2]*a[13] + a[12]*a[1]*a[10] - a[12]*a[2]*a[9];
+  inv[2] = a[1]*a[6]*a[15] - a[1]*a[7]*a[14] - a[5]*a[2]*a[15] + a[5]*a[3]*a[14] + a[13]*a[2]*a[7] - a[13]*a[3]*a[6];
+  inv[6] = -a[0]*a[6]*a[15] + a[0]*a[7]*a[14] + a[4]*a[2]*a[15] - a[4]*a[3]*a[14] - a[12]*a[2]*a[7] + a[12]*a[3]*a[6];
+  inv[10] = a[0]*a[5]*a[15] - a[0]*a[7]*a[13] - a[4]*a[1]*a[15] + a[4]*a[3]*a[13] + a[12]*a[1]*a[7] - a[12]*a[3]*a[5];
+  inv[14] = -a[0]*a[5]*a[14] + a[0]*a[6]*a[13] + a[4]*a[1]*a[14] - a[4]*a[2]*a[13] - a[12]*a[1]*a[6] + a[12]*a[2]*a[5];
+  inv[3] = -a[1]*a[6]*a[11] + a[1]*a[7]*a[10] + a[5]*a[2]*a[11] - a[5]*a[3]*a[10] - a[9]*a[2]*a[7] + a[9]*a[3]*a[6];
+  inv[7] = a[0]*a[6]*a[11] - a[0]*a[7]*a[10] - a[4]*a[2]*a[11] + a[4]*a[3]*a[10] + a[8]*a[2]*a[7] - a[8]*a[3]*a[6];
+  inv[11] = -a[0]*a[5]*a[11] + a[0]*a[7]*a[9] + a[4]*a[1]*a[11] - a[4]*a[3]*a[9] - a[8]*a[1]*a[7] + a[8]*a[3]*a[5];
+  inv[15] = a[0]*a[5]*a[10] - a[0]*a[6]*a[9] - a[4]*a[1]*a[10] + a[4]*a[2]*a[9] + a[8]*a[1]*a[6] - a[8]*a[2]*a[5];
+  float det = a[0]*inv[0] + a[1]*inv[4] + a[2]*inv[8] + a[3]*inv[12];
+  if (std::fabs(det) < 1e-30f) return identity();
+  Matrix4x4 r; for (int i = 0; i < 16; i++) r.m[i] = inv[i] / det; return r;
+}
 
 Matrix4x4 Matrix4x4::identity() { Matrix4x4 r; std::memset(r.m, 0, sizeof(r.m)); r.m[0] = r.m[5] = r.m[10] = r.m[15] = 1; return r; }
 Matrix4x4 Matrix4x4::operator*(const Matrix4x4& o) const {

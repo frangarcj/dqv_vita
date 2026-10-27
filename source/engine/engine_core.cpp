@@ -51,30 +51,37 @@ void BeginFrame() {
   Time::time += Time::deltaTime;
 }
 
-void RunUpdate() {
-  engine::ProcessStartQueue();
+// Runs f on every component of g that may be updated. Components can be destroyed (DestroyImmediate) or added while f runs: g_delVersion tells us to re-validate.
+// Unity semantics: components of objects already marked with Destroy() (pending until the end of the frame) still receive Update/LateUpdate.
+template <class F> static void ForEachUpdatable(F f) {
   std::vector<GameObject*> snapshot = engine::g_gameObjects;         // Update() may create/destroy objects
   for (GameObject* g : snapshot) {
-    if (!engine::IsLive(g) || g->destroyed || !g->activeInHierarchy()) continue;
-    std::vector<Component*> comps = g->components;
-    for (Component* c : comps) {
-      if (!engine::IsLive(c) || c->destroyed || !c->enabled || !c->startCalled) continue;
-      c->Update();
+    if (!engine::IsLive(g) || !g->activeInHierarchy()) continue;
+    for (size_t i = 0; i < g->components.size();) {
+      Component* c = g->components[i];
+      if (!c->enabled || !c->startCalled) { ++i; continue; }
+      uint32_t v = engine::g_delVersion;
+      f(c);
+      if (v != engine::g_delVersion) {                               // something was deleted: re-find the position of c
+        if (!engine::IsLive(g)) break;
+        auto it = std::find(g->components.begin(), g->components.end(), c);
+        if (it == g->components.end()) continue;                      // c itself is gone: index i now holds the next component
+        i = (size_t)(it - g->components.begin()) + 1;
+      } else ++i;
     }
   }
+}
+
+void RunUpdate() {
+  engine::ProcessStartQueue();
+  ForEachUpdatable([](Component* c) { c->Update(); });
   engine::StepCoroutines(Time::deltaTime);                          // coroutines resume after Update() (Unity 4)
+  engine::TickAnimations(Time::deltaTime);                          // legacy Animation is evaluated after scripts, before LateUpdate
 }
 
 void RunLateUpdate() {
-  std::vector<GameObject*> snapshot = engine::g_gameObjects;
-  for (GameObject* g : snapshot) {
-    if (!engine::IsLive(g) || g->destroyed || !g->activeInHierarchy()) continue;
-    std::vector<Component*> comps = g->components;
-    for (Component* c : comps) {
-      if (!engine::IsLive(c) || c->destroyed || !c->enabled || !c->startCalled) continue;
-      c->LateUpdate();
-    }
-  }
+  ForEachUpdatable([](Component* c) { c->LateUpdate(); });
+  engine::SkinAll();                                                // skinned meshes follow the final bone pose of the frame
 }
 
 void EndFrame() {
@@ -92,6 +99,7 @@ static void DoLoadLevel(const char* name) {
   // (see engine/pack_glue.cpp) and add the MonoBehaviours (MainLoop, TouchPad, Boot) by name.
   l_info("Engine::LoadLevel(%s)", name);
   engine::DestroyAllExceptDontDestroy();
+  Resources::UnloadUnusedAssets();                        // Unity unloads unreferenced assets of the old level on a (non-additive) level load
   if (g_levelBuilder) g_levelBuilder(name);
 }
 
