@@ -31,6 +31,10 @@ extern void (*ParticleSystemInit)(float* posScale /*Vector3[2]*/, int* indices /
                                   float* uvs /*Vector2[784]*/, uint8_t* colors /*Color32[784]*/);
 extern void (*ParticleSystemResetNativePacket)(float*, int*, float*, float*, uint8_t*);
 extern int (*IsLoadNativeCode)();
+// debug entry points of libdq5core (optional; used by game/BattleTest): DebugSetMapName("B-<btl map>" | "C-<chapter>"), DebugSetValue(kind, a, b) (kind 8: battle setup, 12: party)
+extern void (*DebugSetMapName)(const char*);
+extern void (*DebugSetValue)(int, unsigned, unsigned);
+extern void (*DebugGetValue)(int, unsigned*);
 // JNI: Java_com_cattlecall_unityandroidaccessor_OverrideUnityPlayerNativeActivity_LoadFileList(env, cls, assetManager)
 extern void (*LoadFileList_JNI)(void* env, void* cls, void* assetManager);
 
