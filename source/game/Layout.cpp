@@ -1,5 +1,6 @@
 // game/Layout.cpp -- see Layout.hpp.
 #include "game/Layout.hpp"
+#include "utils/logger.h"
 
 #include <cmath>
 #include <set>
@@ -54,7 +55,11 @@ int BattleZoomPercent() { static int v = std::min(175, std::max(100, Cfg::GetInt
 
 static std::set<const void*> g_visible;
 static float g_shift;
-void NotePanel(const void* who, bool visible) { if (visible) g_visible.insert(who); else g_visible.erase(who); }
+void NotePanel(const void* who, bool visible) {
+  size_t before = g_visible.size();
+  if (visible) g_visible.insert(who); else g_visible.erase(who);
+  if (g_visible.size() != before) l_debug("Layout: panel %s by %p -> %d visible", visible ? "shown" : "hidden", who, (int)g_visible.size());
+}
 void Update() {
   float target = (GetMode() == Mode::Landscape && !Naive() && !g_visible.empty()) ? 1.f : 0.f;
   g_shift += (target - g_shift) * 0.2f;
