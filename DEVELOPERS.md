@@ -161,6 +161,16 @@ Battle layout: `Global.CameraInitParams[1]` view rect (0,0.275,1,0.42) scaled by
 * `tools/link_pad.ld`: pads the text segment so `vita-elf-create` always has room before the 64 KB aligned data segment.
 * Saves: `re/saves/README.txt` (restore a snapshot into `saves<slot>/`).
 
+## Branches and decisions
+
+- `main`: the native (Unity-free) port.
+- `unity-mono`: the parked Unity 4.7 + Mono 2.6 experiment (imported from the old `port/` repo, last commit 0333070).
+  It boots libunity/libmono through the so-loader (emulated signals for the Boehm GC, RWX heap via kubridge,
+  EGL/GLES2 over vitaGL with attribute compaction) and reaches the title screen and start menu in Vita3K at ~30 fps.
+  Kept as a reference and as a generic route for other Unity 4 Android games; not developed further.
+- Landscape: design A (world full width, menus in the right panel, dialogues bottom-centre) is the default.
+  The sliding-panel variant (design C in re/arch/07_LANDSCAPE.md) is dropped.
+
 ## Open problems / next steps
 
 * WP3: real `Sound` (banks, BGM/SE lists, `Sound.SystemUpdate`), `ApplicationQuit` dialog (sceMsgDialog), pointer cursor (Select) + the ePadState/ray machinery for MenuPort buttons, `--replay` of `.pkt` traces, config file (confirm=circle, layout), Global.Flag gating tests with real fades.
