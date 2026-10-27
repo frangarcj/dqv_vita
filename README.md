@@ -117,6 +117,20 @@ Viewer without the game: create `ux0:data/dqv/fldtest<slot>.on` with one line pe
 `game/Field` (Field.cs): `Field::Init` (op 29) builds the 25 x 40 quad grid + an orthographic `FieldCamera` (layer 9, mask 512, disables MainLoop's camera); `SetIndexList` (op 30) calls the native `FieldSet` (needs `DevInit`: PowerVR half-texel bias comes from deviceInfo) to fill the tile UVs; `FieldSymbol` = the 42 atlas icons (picid 19 = volcano: plain quad until WP2's `game/Volcano.hpp` exists, picked up automatically via `__has_include`); `BlinkMapSymbol` is the red blinking dots of the city map (MenuPortItemTable ICityMap code 3).
 Viewer: `ux0:data/dqv/fieldtest<slot>.on` with lines `"<col0> <row0> [scale] [frames]"` (atlas block shown in the grid, all 42 symbols beside it) boots normally but holds NativeManager paused; `tools/run_vita3k.sh 40 "150,270,390"`.
 
+**UI visual checklist (WP4, Vita3K, `ui_tour`, 2026-10-27)** - every screen was built, filled by `MenuPortItem::DebugFill` (sample text, visibility codes) and screenshotted; result = layout/atlas/text sane unless noted.
+Run: `CFG_EXTRA='ui_tour=150:57,150:58,...' tools/run_vita3k.sh 75 ""` -> `build/shots/dqvn<slot>_ui<ID>.jpg`.
+| family | ids | result |
+|---|---|---|
+| title / start | 52 53 54 (+55 74 WP3) | OK (real flow verified with native: labels, grey disabled entries, back button) |
+| main menu | 1 2 3 4 5 6 7 8 9 10 11 13 14 18-23 | OK; 12 Chapter shows a grey 450x450 box: `Menu/map/hyodai1` does not exist in the original resources (C# would NRE) |
+| shop / inn / church / bank / museum | 57-72 | OK (frames, +/- buttons, paging arrows, item panels) |
+| battle menus | 29-43 | OK (status bars, command icons, target frames, battle-IM tabs); 38/42 partially empty until native fills codes |
+| maps | 24 ShopMap, 25 CityMap, 26 WorldLargeMap, 28 Encyclopedia | 24 shows the shop interior picture, 28 the parchment + 12 buttons; 25/26 empty until native sends the map name/flags (not exercised) |
+| casino / minigames | 44-51 78-79 81-91 93-101 | OK; ids 87 89 90 91 97 98 show nothing without native codes (invisible by design) |
+| network (offline) / license | 75-77 / 80 | OK; license text scrolls, privacy button reacts to the touch ray |
+| not exercised | 26/25 with real data, 85/86/92 content, touch hit-testing on real hardware | |
+Contact sheets: `build/ui_sheets/sheet1..6.png` (not committed); per-screen shots `build/ui_sheets/dqvn5_ui<ID>.jpg`.
+
 ## Open problems / next steps
 
 * WP3: real `Sound` (banks, BGM/SE lists, `Sound.SystemUpdate`), `ApplicationQuit` dialog (sceMsgDialog), pointer cursor (Select) + the ePadState/ray machinery for MenuPort buttons, `--replay` of `.pkt` traces, config file (confirm=circle, layout), Global.Flag gating tests with real fades.
