@@ -11,10 +11,10 @@ import { convertText, convertFont, convertAnim } from "./misc";
 import { Builder } from "./prefab";
 import { hex } from "./util";
 
-export interface EnumResult { name: string; pids: Int32Array; classes: Uint16Array; shaders: [number, string][]; ext: string[]; }
+export interface EnumResult { name: string; pids: Int32Array; classes: Uint16Array; shaders: [number, string][]; }
 
 export async function enumFile(name: string, src: UnitySource): Promise<EnumResult> {
-  const sf = await src.load(name);
+  const sf = await src.load(name, true);
   const pids = [...sf.objects.keys()].sort((a, b) => a - b);
   const classes = new Uint16Array(pids.length);
   const shaders: [number, string][] = [];
@@ -27,10 +27,10 @@ export async function enumFile(name: string, src: UnitySource): Promise<EnumResu
       shaders.push([pid, n]);
     }
   });
-  return { name, pids: Int32Array.from(pids), classes, shaders, ext: sf.externals };
+  return { name, pids: Int32Array.from(pids), classes, shaders };
 }
 
-export interface ConvOut { gid: number; kind: number; name: string; aux: number; blob: Uint8Array; sha1: string; shader?: { dump: string; textLen: number }; }
+export interface ConvOut { gid: number; kind: number; name: string; aux: number; size: number; blob: Uint8Array | null; sha1: string; shader?: { dump: string; textLen: number }; }
 export interface ConvResult { out: ConvOut[]; warns: string[]; fails: [string, number, string][]; }
 
 async function sha1hex(b: Uint8Array): Promise<string> { return hex(new Uint8Array(await crypto.subtle.digest("SHA-1", b as BufferSource))); }
@@ -48,10 +48,15 @@ async function preloadScriptFiles(sf: SerializedFile, src: UnitySource) {
   }
 }
 
-export async function convertFile(fname: string, reg: Registry, src: UnitySource): Promise<ConvResult> {
+export interface ConvertOpts {
+  only?: Set<number>;                          // convert just these gids (the texture pass)
+  keep: (kind: number) => boolean;             // return the blob (true) or only its size and hash (false)
+}
+
+export async function convertFile(fname: string, reg: Registry, src: UnitySource, opts: ConvertOpts): Promise<ConvResult> {
   const out: ConvOut[] = [], warns: string[] = [], fails: [string, number, string][] = [];
   let sf: SerializedFile;
-  try { sf = await src.load(fname); }
+  try { sf = await src.load(fname, true); }
   catch (e: any) { return { out, warns, fails: [["*", 0, "load: " + e.message]] }; }
   await preloadScriptFiles(sf, src);
   const res = new Resolver(reg, fname, sf.externals);
@@ -60,6 +65,7 @@ export async function convertFile(fname: string, reg: Registry, src: UnitySource
     getObj: (fn: string, pid: number): UObject | undefined => (fn === fname ? sf : src.cached(fn))?.objects.get(pid),
   };
   for (const [pid, gid, kind] of reg.byFile.get(fname) ?? []) {
+    if (opts.only && !opts.only.has(gid)) continue;
     const o = pid ? sf.objects.get(pid) : undefined;
     res.unresolved = [];
     try {
@@ -95,7 +101,7 @@ export async function convertFile(fname: string, reg: Registry, src: UnitySource
         else throw new Error("kind");
       }
       for (const u of res.unresolved) warns.push(`${fname}\tunresolved ref: ${u}`);
-      out.push({ gid, kind, name, aux: r.aux, blob: r.blob, sha1: await sha1hex(r.blob), shader });
+      out.push({ gid, kind, name, aux: r.aux, size: r.blob.length, blob: opts.keep(kind) ? r.blob : null, sha1: opts.only ? "" : await sha1hex(r.blob), shader });
     } catch (e: any) {
       fails.push([fname, pid, `${e.constructor?.name ?? "Error"}: ${String(e.message).slice(0, 200)}`]);
       if ((globalThis as any).DQV_VERBOSE) console.error(e);

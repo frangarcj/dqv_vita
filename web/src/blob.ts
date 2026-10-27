@@ -15,10 +15,12 @@ export const BUILTIN_BIT = 0x80000000;   // ref to a Unity built-in resource: BU
 
 /** Append-only little-endian writer with a deferred, de-duplicated string table. */
 export class W {
-  b = new Uint8Array(256);
-  dv = new DataView(this.b.buffer);
+  b: Uint8Array;
+  dv: DataView;
   n = 0;
   private patches: [number, string][] = [];
+  /** `capacity`: expected final size (avoids the doubling copies for the multi-MB texture and mesh blobs). */
+  constructor(capacity = 256) { this.b = new Uint8Array(Math.max(256, capacity)); this.dv = new DataView(this.b.buffer); }
 
   get length() { return this.n; }
   private grow(extra: number) {
@@ -60,6 +62,7 @@ export class W {
     }
     this.align(16);
     this.dv.setUint32(4, this.n, true);
-    return this.b.slice(0, this.n);
+    // a nearly full buffer is returned as a view (no copy); otherwise trim it
+    return this.b.length - this.n > (this.n >> 3) + 4096 ? this.b.slice(0, this.n) : this.b.subarray(0, this.n);
   }
 }

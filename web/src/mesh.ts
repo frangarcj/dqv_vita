@@ -93,7 +93,7 @@ export function convertMesh(m: any): { blob: Uint8Array; aux: number; info: { ve
   if (skin.length && skin.length !== vc) throw new Error("skin/vertex count mismatch");
   if (skin.length && bind.length) flags |= MF_SKIN;
 
-  const w = new B.W();
+  const w = new B.W(96 + vb.length + total * 2 + subs.length * 48 + bind.length * 64 + skin.length * 20 + 128);
   w.u32(B.MAGIC[B.K_MESH]); w.u32(0);
   w.u32(vc); w.u32(stride); w.u32(total);
   w.u32(subs.length); w.u32(bind.length); w.u32(flags);

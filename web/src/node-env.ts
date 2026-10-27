@@ -27,7 +27,8 @@ setOpenHandle(async h => {
 });
 
 export function spawnNodeWorker(url: string | URL): WorkerLike {
-  const w = new Worker(url);
+  // a small old-generation limit makes V8 collect garbage early instead of growing every worker to hundreds of MB
+  const w = new Worker(url, { resourceLimits: { maxOldGenerationSizeMb: 96, maxYoungGenerationSizeMb: 8} });
   const wl: WorkerLike = {
     postMessage: (m, t) => w.postMessage(m, t),
     terminate: () => w.terminate(),
@@ -42,15 +43,27 @@ export { parentPort };
 
 import { mkdir, writeFile, copyFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { Sink } from "./sinks";
+import { BaseSink, ZipSink, type SinkWriter, type ZipOut } from "./sinks";
 
 /** Writes the output tree straight into a directory. */
-export class NodeDirSink implements Sink {
-  constructor(private root: string) {}
-  async put(path: string, data: Uint8Array) { const p = join(this.root, path); await mkdir(dirname(p), { recursive: true }); await writeFile(p, data); }
-  async putFile(path: string, file: any, onProgress?: (f: number) => void) {
+export class NodeDirSink extends BaseSink {
+  constructor(private root: string) { super(); }
+  async open(path: string): Promise<SinkWriter> {
+    const p = join(this.root, path); await mkdir(dirname(p), { recursive: true });
+    const fh = await open(p, "w");
+    return { write: async chunk => { await fh.write(chunk, 0, chunk.length); }, close: () => fh.close() };
+  }
+  override async putFile(path: string, file: any, onProgress?: (f: number) => void) {
     const p = join(this.root, path); await mkdir(dirname(p), { recursive: true });
     await copyFile(file as string, p); onProgress?.(1);
   }
-  async close() {}
 }
+
+/** ZIP output to a file (exercises the streaming ZipSink path that the browser uses with showSaveFilePicker). */
+export class NodeFileZipOut implements ZipOut {
+  private fh: import("node:fs/promises").FileHandle | null = null;
+  constructor(private path: string) {}
+  async write(chunk: Uint8Array) { this.fh ??= await open(this.path, "w"); await this.fh.write(chunk, 0, chunk.length); }
+  async finish() { await this.fh?.close(); }
+}
+export const nodeZipSink = (path: string) => new ZipSink(new NodeFileZipOut(path), "dqv/");
