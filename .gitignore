@@ -19,3 +19,4 @@ tools/convert/test_pack
 build-host/
 tools/.venv/
 build-*/
+build-rel/
