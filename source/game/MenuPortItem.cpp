@@ -65,6 +65,7 @@ void MenuPortItem::Close() {
 
 void MenuPortItem::SetVisible(bool bShow) {
   for (MenuParts* parts : m_partsList) parts->SetVisible(bShow);
+  { static int s_n; if (s_n++ < 400) l_debug("MenuPortItem port %d type %d SetVisible(%d) parts %d (frame %d)", (int)m_port, (int)m_type, (int)bShow, (int)m_partsList.size(), Time::frameCount); }
   Layout::NotePanel(this, bShow);
 }
 

@@ -115,7 +115,3 @@ int dqv_game_run() {
   Engine::Shutdown();
   return 0;
 }
-
-// Link-layout slack: vita-elf-create needs ~4 KB free at the end of the text segment (before the data segment, which the linker starts right at the next page).
-// When the text ends within 4 KB of a page boundary the build fails with "Cannot allocate 3960 bytes for SCE data at end of segment 0"; this block moves the end.
-__attribute__((used)) static const char g_linkSlack[6000] = { 1 };

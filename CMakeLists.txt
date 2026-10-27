@@ -139,6 +139,9 @@ target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC
                            ${CMAKE_SOURCE_DIR}/source/pack
                            ${CMAKE_SOURCE_DIR}/include)
 
+# vita-elf-create needs room between the end of the text segment and the 64 KB aligned data segment (see tools/link_pad.ld)
+target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -Wl,-T,${CMAKE_SOURCE_DIR}/tools/link_pad.ld)
+
 target_link_libraries(${CMAKE_PROJECT_NAME}
                       -Wl,--whole-archive pthread -Wl,--no-whole-archive
                       OpenSLES
