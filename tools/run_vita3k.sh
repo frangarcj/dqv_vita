@@ -42,6 +42,7 @@ rm -f "$FS/ux0/data/dqv/dqvn$SLOT.log"
 SHOTDIR="$V3K/portable/screenshots/$APPTITLE"
 rm -f "$SHOTDIR"/dqvn${SLOT}_* 2>/dev/null     # only this slot's old shots
 # frames at which the app asks the emulator for a screenshot (see game/GameLoop.cpp); SHOT_FRAMES env or 2nd argument (comma list of FRAME NUMBERS)
+rm -f "$SHOTDIR"/dqvn${SLOT}_* 2>/dev/null
 printf 'shot_frames=%s\n' "$SHOTS" > "$FS/ux0/data/dqv/dqvn$SLOT.cfg"
 # extra cfg lines (e.g. CFG_EXTRA='audiotest=1\nconfirm=circle') and an input script (INPUT_SCRIPT=path; see platform/vita_input.cpp) for headless runs
 [ -n "${CFG_EXTRA:-}" ] && printf '%b\n' "$CFG_EXTRA" >> "$FS/ux0/data/dqv/dqvn$SLOT.cfg"
