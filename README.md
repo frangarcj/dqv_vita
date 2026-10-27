@@ -130,6 +130,11 @@ Run: `CFG_EXTRA='ui_tour=150:57,150:58,...' tools/run_vita3k.sh 75 ""` -> `build
 | network (offline) / license | 75-77 / 80 | OK; license text scrolls, privacy button reacts to the touch ray |
 | not exercised | 26/25 with real data, 85/86/92 content, touch hit-testing on real hardware | |
 Contact sheets: `build/ui_sheets/sheet1..6.png` (not committed); per-screen shots `build/ui_sheets/dqvn5_ui<ID>.jpg`.
+### Battle (forced through the native debug hooks)
+
+`ux0:data/dqv/battletest<slot>.on` (`game/BattleTest`): the game boots normally (title), then after `delay` frames the driver calls libdq5core's own debug entry points, as the original debug menu did: `DebugSetMapName("B-<short battle map>")`, optional `DebugSetValue(12, id, 0)`... `(12,-1,0)` (party; the default debug party is the hero LV14 + Harry), `DebugSetValue(8, g, monster<<16 | count)` for groups 0..3, then `DebugSetValue(8, 4, 0)` = `setTileId` + `Encount::brew` + `Global::startBattle()` (game part 5). File lines: `map btlca1` (the SHORT native name; `unity_load_fld` copies it into a 16-byte stack buffer and builds `map/btl/btlca/stage/btlca1`, so a full path smashes the stack), `mon <id> <count>` (up to 4), `party <id>`, `delay N`, `repeat N`.
+Then drive the existing battle screens with `INPUT_SCRIPT` touches (logical coords, origin bottom-left; Fight (224,165), Attack (104,165), Magic (297,165), target list rows (104,166)/(104,120), spell Cast button (204,97)); pad buttons do not move the MenuPort cursor yet. Verified: map `btlca1` + burr babies (fight to victory, return to the title), `btl_pl_d` + Healslime x2/Gourdzilla/Samigina (attack, spell Woosh with its wind effect, damage numbers, aura effect, party HP/MP updates).
+Battle layout: `Global.CameraInitParams[1]` view rect (0,0.275,1,0.42) scaled by aspect: the 3D view is the middle band, `SceneCamera.s_clearPlane` blacks the rest.
 
 ## Open problems / next steps
 
