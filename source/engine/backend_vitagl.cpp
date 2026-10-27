@@ -21,7 +21,9 @@ static int g_viewW, g_viewH, g_viewX0, g_viewY0;
 static bool g_rot90;
 static GLuint g_fbo, g_fboTex, g_fboDepth;
 static GLuint g_boundFbo;                // 0 = default
+static int g_tgtW, g_tgtH;               // size of the bound render target
 static bool g_inited;
+static GLuint s_white = 0;               // 1x1 white texture: stands in for Unity's default white sampler where the op needs a texture
 
 static GLuint MakeTexture(int w, int h, int fmt, const void* px) {
   GLuint id = 0;
@@ -78,6 +80,7 @@ bool Init(int viewW, int viewH, int viewX0, int viewY0, bool rotated90) {
   g_boundFbo = 0;
   glClearColor(0, 0, 0, 1);
   for (int i = 0; i < 4; i++) { glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT); vglSwapBuffers(GL_FALSE); }
+  { const uint8_t w4[4] = {255,255,255,255}; s_white = MakeTexture(1, 1, DQV_TF_RGBA8888, w4); }
   g_inited = true;
   return true;
 }
@@ -87,16 +90,53 @@ void Shutdown() {}
 void BindTarget(RenderTexture* rt) {
   GLuint fbo = rt ? rt->fbo : g_fbo;
   if (fbo != g_boundFbo) { glBindFramebuffer(GL_FRAMEBUFFER, fbo); g_boundFbo = fbo; }
+  g_tgtW = rt ? rt->width : g_viewW; g_tgtH = rt ? rt->height : g_viewH;
+}
+
+void BeginFrame() {
+  BindTarget(nullptr);
+  glDisable(GL_SCISSOR_TEST);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+  glDepthMask(GL_TRUE);
+  glClearColor(0, 0, 0, 1);
+  glClearDepthf(1.0f);
+  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+// Partial-rect clear (camera.rect != full target): drawn as a quad at the far plane inside the scissor rect, vitaGL's glClear covers the whole target.
+static void ClearRect(bool color, bool depth, Color bg) {
+  glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
+  glMatrixMode(GL_MODELVIEW);  glPushMatrix(); glLoadIdentity();
+  glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glDisable(GL_ALPHA_TEST); glDisable(GL_TEXTURE_2D);
+  glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(depth ? GL_TRUE : GL_FALSE);
+  glColorMask(color, color, color, color);
+  glDisableClientState(GL_TEXTURE_COORD_ARRAY); glDisableClientState(GL_COLOR_ARRAY); glEnableClientState(GL_VERTEX_ARRAY);
+  static const float q[12] = { -1, -1, 1,  1, -1, 1,  -1, 1, 1,  1, 1, 1 };
+  glVertexPointer(3, GL_FLOAT, 0, q);
+  glColor4f(bg.r, bg.g, bg.b, bg.a);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+  glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(GL_MODELVIEW); glPopMatrix();
 }
 
 void BeginCamera(int x, int y, int w, int h, bool clearColor, bool clearDepth, Color bg, const Matrix4x4& view, const Matrix4x4& proj) {
   glViewport(x, y, w, h);
   glEnable(GL_SCISSOR_TEST);
   glScissor(x, y, w, h);
-  GLbitfield mask = 0;
-  if (clearColor) { glClearColor(bg.r, bg.g, bg.b, bg.a); mask |= GL_COLOR_BUFFER_BIT; }
-  if (clearDepth) { glDepthMask(GL_TRUE); glClearDepthf(1.0f); mask |= GL_DEPTH_BUFFER_BIT; }
-  if (mask) glClear(mask);
+  bool full = x == 0 && y == 0 && w >= g_tgtW && h >= g_tgtH;
+  if (clearColor || clearDepth) {
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    if (full) {
+      GLbitfield mask = 0;
+      if (clearColor) { glClearColor(bg.r, bg.g, bg.b, bg.a); mask |= GL_COLOR_BUFFER_BIT; }
+      if (clearDepth) { glDepthMask(GL_TRUE); glClearDepthf(1.0f); mask |= GL_DEPTH_BUFFER_BIT; }
+      glDisable(GL_SCISSOR_TEST);
+      glClear(mask);
+      glEnable(GL_SCISSOR_TEST);
+    } else {
+      ClearRect(clearColor, clearDepth, bg);
+    }
+  }
   glMatrixMode(GL_PROJECTION); glLoadMatrixf(proj.m);
   glMatrixMode(GL_MODELVIEW);  glLoadMatrixf(view.m);
   glFrontFace(GL_CW);          // Unity front-face definition (03 §2.3); most game shaders are Cull Off anyway
@@ -106,19 +146,56 @@ static std::vector<uint16_t> s_idx;
 static std::vector<Color32> s_col;
 static std::vector<Vector2> s_uv;
 
+static void SetCombine(GLint rgbFn, GLint rs0, GLint ro0, GLint rs1, GLint ro1, GLint aFn, GLint as0, GLint ao0, GLint as1, GLint ao1) {
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+  glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, rgbFn);
+  glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_RGB, rs0); glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_RGB, ro0);
+  glTexEnvi(GL_TEXTURE_ENV, GL_SRC1_RGB, rs1); glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND1_RGB, ro1);
+  glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_ALPHA, aFn);
+  glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_ALPHA, as0); glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_ALPHA, ao0);
+  glTexEnvi(GL_TEXTURE_ENV, GL_SRC1_ALPHA, as1); glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND1_ALPHA, ao1);
+}
+
+// Fixed-function realisation of the fragment op (04_SHADERS §1) for a textured draw.
+static void SetupTexEnv(int op) {
+  switch (op) {
+    case OP_A8:       // (C.rgb, C.a * tex.a)  -- independent of the texture format
+      SetCombine(GL_REPLACE, GL_PRIMARY_COLOR, GL_SRC_COLOR, GL_PRIMARY_COLOR, GL_SRC_COLOR,
+                 GL_MODULATE, GL_TEXTURE, GL_SRC_ALPHA, GL_PRIMARY_COLOR, GL_SRC_ALPHA); break;
+    case OP_RGB_A1:   // (tex.rgb * C.rgb, C.a)
+      SetCombine(GL_MODULATE, GL_TEXTURE, GL_SRC_COLOR, GL_PRIMARY_COLOR, GL_SRC_COLOR,
+                 GL_REPLACE, GL_PRIMARY_COLOR, GL_SRC_ALPHA, GL_PRIMARY_COLOR, GL_SRC_ALPHA); break;
+    case OP_INV_A:    // (C.rgb, (1 - tex.a) * C.a)
+      SetCombine(GL_REPLACE, GL_PRIMARY_COLOR, GL_SRC_COLOR, GL_PRIMARY_COLOR, GL_SRC_COLOR,
+                 GL_MODULATE, GL_TEXTURE, GL_ONE_MINUS_SRC_ALPHA, GL_PRIMARY_COLOR, GL_SRC_ALPHA); break;
+    case OP_POST_A:   // (C.rgb, tex.a * C.a)
+      SetCombine(GL_REPLACE, GL_PRIMARY_COLOR, GL_SRC_COLOR, GL_PRIMARY_COLOR, GL_SRC_COLOR,
+                 GL_MODULATE, GL_TEXTURE, GL_SRC_ALPHA, GL_PRIMARY_COLOR, GL_SRC_ALPHA); break;
+    case OP_INVERT:   // (1 - tex.rgb, tex.a)
+      SetCombine(GL_REPLACE, GL_TEXTURE, GL_ONE_MINUS_SRC_COLOR, GL_PRIMARY_COLOR, GL_SRC_COLOR,
+                 GL_REPLACE, GL_TEXTURE, GL_SRC_ALPHA, GL_PRIMARY_COLOR, GL_SRC_ALPHA); break;
+    default:          // MUL, LIT (lighting is in the vertex colours) and the CG-only ops (GRAY, SEPIA_*: MODULATE until their programs are in)
+      glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE); break;
+  }
+}
+
+static inline uint8_t Mul8(uint8_t a, float t) { float v = a * t + 0.5f; return v >= 255.f ? 255 : v <= 0.f ? 0 : (uint8_t)v; }
+
 void Draw(const DrawCall& dc) {
   const ShaderDesc& s = *dc.sd;
+  const PassDesc& ps = s.pass[dc.pass < s.npass ? dc.pass : 0];
   if (dc.vertexCount <= 0 || dc.indexCount <= 0) return;
 
-  // ---- fixed state from the shader desc
-  if (s.cull) { glEnable(GL_CULL_FACE); glCullFace(GL_BACK); } else glDisable(GL_CULL_FACE);
-  glDepthMask(s.zwrite ? GL_TRUE : GL_FALSE);
+  // ---- fixed state from the pass
+  if (ps.cull) { glEnable(GL_CULL_FACE); glCullFace(GL_BACK); } else glDisable(GL_CULL_FACE);
+  glDepthMask(ps.zwrite ? GL_TRUE : GL_FALSE);
   glEnable(GL_DEPTH_TEST);
-  glDepthFunc(s.ztest == 0 ? GL_ALWAYS : s.ztest == 1 ? GL_LEQUAL : GL_LESS);
-  if (s.blend) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, s.blend == 2 ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA); } else glDisable(GL_BLEND);
-  if (s.atest == 1)      { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.0f); }
-  else if (s.atest == 2) { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_EQUAL, 1.0f); }
+  glDepthFunc(ps.ztest == CMP_ALWAYS ? GL_ALWAYS : ps.ztest == CMP_LEQUAL ? GL_LEQUAL : GL_LESS);
+  if (ps.blend) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, ps.blend == BLEND_ADD ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA); } else glDisable(GL_BLEND);
+  if (ps.atest == AT_GREATER0)    { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.0f); }
+  else if (ps.atest == AT_EQUAL1) { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_EQUAL, 1.0f); }
   else glDisable(GL_ALPHA_TEST);
+  if (ps.colorMask != 15) glColorMask((ps.colorMask & 1) != 0, (ps.colorMask & 2) != 0, (ps.colorMask & 4) != 0, (ps.colorMask & 8) != 0);
 
   // ---- matrices (model; view/projection were loaded by BeginCamera). Clip-space shaders ignore all of them.
   glMatrixMode(GL_MODELVIEW);
@@ -130,12 +207,12 @@ void Draw(const DrawCall& dc) {
     glMultMatrixf(dc.model.m);
   }
 
-  // ---- texture
-  bool textured = s.op != OP_FLAT && dc.texture && dc.uvs;
+  // ---- texture: a missing texture samples white in Unity (tex*C == C for MUL/A8; INV_A then yields alpha 0)
+  bool textured = ps.op != OP_FLAT && dc.uvs && (dc.texture || ps.op == OP_INV_A || ps.op == OP_POST_A || ps.op == OP_INVERT || ps.op == OP_RGB_A1);
   if (textured) {
     glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, dc.texture);                // never trust the previously bound texture (dq5core's glBindTexture)
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glBindTexture(GL_TEXTURE_2D, dc.texture ? dc.texture : s_white);     // never trust the previously bound texture (dq5core's glBindTexture)
+    SetupTexEnv(ps.op);
   } else {
     glDisable(GL_TEXTURE_2D);
   }
@@ -145,9 +222,10 @@ void Draw(const DrawCall& dc) {
   glVertexPointer(3, GL_FLOAT, sizeof(Vector3), dc.positions);
   if (textured) {
     const Vector2* uv = dc.uvs;
-    if (s.useST && (dc.stScale.x != 1.f || dc.stScale.y != 1.f || dc.stOffset.x != 0.f || dc.stOffset.y != 0.f)) {
+    float sx = s.st ? dc.stScale.x : 1.f, sy = s.st ? dc.stScale.y : 1.f, ox = s.st == 2 ? dc.stOffset.x : 0.f, oy = s.st == 2 ? dc.stOffset.y : 0.f;
+    if (sx != 1.f || sy != 1.f || ox != 0.f || oy != 0.f) {
       s_uv.resize(dc.vertexCount);
-      for (int i = 0; i < dc.vertexCount; i++) s_uv[i] = Vector2(dc.uvs[i].x * dc.stScale.x + dc.stOffset.x, dc.uvs[i].y * dc.stScale.y + dc.stOffset.y);
+      for (int i = 0; i < dc.vertexCount; i++) s_uv[i] = Vector2(dc.uvs[i].x * sx + ox, dc.uvs[i].y * sy + oy);
       uv = s_uv.data();
     }
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -155,13 +233,15 @@ void Draw(const DrawCall& dc) {
   } else {
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
   }
-  Color tint = s.useTint ? dc.tint : Color::white;
+  // C = vertexColor * _Color (the parts the shader has); white where the mesh has no colours (Unity default attribute)
+  Color tint = s.useTint && ps.op != OP_INVERT ? dc.tint : Color::white;
+  bool tinted = tint.r != 1.f || tint.g != 1.f || tint.b != 1.f || tint.a != 1.f;
   if (s.useVertexColor && dc.colors) {
     const Color32* col = dc.colors;
-    if (s.useTint && (tint.r != 1.f || tint.g != 1.f || tint.b != 1.f || tint.a != 1.f)) {
+    if (tinted) {
       s_col.resize(dc.vertexCount);
       for (int i = 0; i < dc.vertexCount; i++)
-        s_col[i] = Color32((uint8_t)(dc.colors[i].r * tint.r), (uint8_t)(dc.colors[i].g * tint.g), (uint8_t)(dc.colors[i].b * tint.b), (uint8_t)(dc.colors[i].a * tint.a));
+        s_col[i] = Color32(Mul8(dc.colors[i].r, tint.r), Mul8(dc.colors[i].g, tint.g), Mul8(dc.colors[i].b, tint.b), Mul8(dc.colors[i].a, tint.a));
       col = s_col.data();
     }
     glEnableClientState(GL_COLOR_ARRAY);
@@ -173,9 +253,12 @@ void Draw(const DrawCall& dc) {
 
   // ---- indices (u16)
   s_idx.resize(dc.indexCount);
-  for (int i = 0; i < dc.indexCount; i++) s_idx[i] = (uint16_t)dc.indices[i];
-  glDrawElements(GL_TRIANGLES, dc.indexCount, GL_UNSIGNED_SHORT, s_idx.data());
+  int maxIdx = 0;
+  for (int i = 0; i < dc.indexCount; i++) { int v = dc.indices[i]; maxIdx = v > maxIdx ? v : maxIdx; s_idx[i] = (uint16_t)v; }
+  if (maxIdx < dc.vertexCount && maxIdx < 65536) glDrawElements(GL_TRIANGLES, dc.indexCount, GL_UNSIGNED_SHORT, s_idx.data());   // stale triangle lists must not read past the vertex arrays
 
+  if (textured) glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+  if (ps.colorMask != 15) glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
   if (s.noMVP) { glMatrixMode(GL_PROJECTION); glPopMatrix(); }
   glMatrixMode(GL_MODELVIEW);
   glPopMatrix();
@@ -208,6 +291,24 @@ void EndFrameAndPresent() {
   glDisable(GL_TEXTURE_2D);
 
   vglSwapBuffers(dqv_common_dialog_active ? GL_TRUE : GL_FALSE);    // WP3: sceMsgDialog (ApplicationQuit) needs the common-dialog swap
+}
+
+void CopyTargetTo(unsigned tex, int w, int h) {
+  glBindTexture(GL_TEXTURE_2D, tex);
+  glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, std::min(w, g_tgtW), std::min(h, g_tgtH));
+}
+
+void BlitFullscreen(unsigned srcTex, const ShaderDesc* sd, Color tint, float brightness) {
+  static const Vector3 pos[4] = { Vector3(-1, -1, 0), Vector3(1, -1, 0), Vector3(1, 1, 0), Vector3(-1, 1, 0) };
+  static const Vector2 uv[4] = { Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1) };
+  static const int idx[6] = { 0, 2, 1, 0, 3, 2 };
+  glViewport(0, 0, g_tgtW, g_tgtH);
+  glEnable(GL_SCISSOR_TEST); glScissor(0, 0, g_tgtW, g_tgtH);
+  glMatrixMode(GL_PROJECTION); glLoadIdentity(); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+  DrawCall dc{};
+  dc.sd = sd; dc.texture = srcTex; dc.tint = tint; dc.brightness = brightness; dc.stScale = Vector2(1, 1);
+  dc.positions = pos; dc.uvs = uv; dc.colors = nullptr; dc.vertexCount = 4; dc.indices = idx; dc.indexCount = 6; dc.model = Matrix4x4::identity();
+  for (int p = 0; p < sd->npass; p++) { dc.pass = p; Draw(dc); }
 }
 
 // ------------------------------------------------------------------------------------------------ textures

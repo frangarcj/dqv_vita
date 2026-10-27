@@ -4,23 +4,48 @@
 
 namespace miniunity { namespace backend {
 
-// Fixed-function description of a shader (docs 03 §3 / 04 §2). Table: engine/shaders.cpp.
-enum Op { OP_MUL, OP_FLAT, OP_A8, /* more ops (SEPIA, GRAY, INVERT, LIT, ...) need CG programs: TODO(WP2) */ OP_COUNT };
-struct ShaderDesc {
-  const char* name; int queue;
+// Fragment "ops" of 04_SHADERS.md §1. Each is realised with vitaGL fixed function (texture environment COMBINE) unless noted.
+enum Op : uint8_t {
+  OP_MUL,          // tex * C                     (C = vertexColor and/or _Color, flags below)
+  OP_FLAT,         // C                           (no texture)
+  OP_A8,           // (C.rgb, C.a * tex.a)        FontAlpha8 / CanvasAlpha8 (A8 textures sample as (1,1,1,a) in vitaGL: GL_ALPHA = U8_R111)
+  OP_RGB_A1,       // (tex.rgb * C.rgb, C.a)      Capture, CaptureBlur
+  OP_INV_A,        // (C.rgb, (1 - tex.a) * C.a)  Pre-Spotlight
+  OP_POST_A,       // (C.rgb, tex.a * C.a)        Post-Spotlight
+  OP_INVERT,       // (1 - tex.rgb, tex.a)        ButtonReverse
+  OP_GRAY,         // (|tex.rgb| * _Brightness).xxx, tex.a      ButtonGray        (CG program, FFP approximation without it)
+  OP_SEPIA_SCR,    // screen sepia                                Sepia             (CG program, FFP approximation without it)
+  OP_SEPIA_FLD,    // sepia of tex*C                              fld_*_sepia       (CG program, FFP approximation without it)
+  OP_LIT,          // ImdShadeChara: per-vertex lighting done on the CPU, then MUL
+  OP_COUNT
+};
+enum { CMP_ALWAYS = 0, CMP_LEQUAL = 1, CMP_LESS = 2 };
+enum { BLEND_NONE = 0, BLEND_ALPHA = 1, BLEND_ADD = 2 };
+enum { AT_NONE = 0, AT_GREATER0 = 1, AT_EQUAL1 = 2 };
+
+struct PassDesc {
   uint8_t cull;        // 0 off, 1 back
   uint8_t zwrite;      // 0/1
-  uint8_t ztest;       // 0 always, 1 lequal, 2 less
-  uint8_t blend;       // 0 none, 1 alpha, 2 add-alpha
-  uint8_t atest;       // 0 none, 1 >0, 2 ==1
+  uint8_t ztest;       // CMP_*
+  uint8_t blend;       // BLEND_*
+  uint8_t atest;       // AT_*
   uint8_t op;          // Op
-  uint8_t useVertexColor, useTint, useST, noMVP;
+  uint8_t colorMask;   // RGBA bits, 15 = all
+};
+struct ShaderDesc {
+  const char* name; int queue;
+  uint8_t npass; PassDesc pass[2];
+  uint8_t useVertexColor;   // vertex colour is part of C
+  uint8_t useTint;          // _Color is part of C
+  uint8_t st;               // 0: _MainTex_ST not used, 1: scale only, 2: scale + offset
+  uint8_t noMVP;            // clip-space vertices (gl_Position = _glesVertex)
 };
 
 struct DrawCall {
-  const ShaderDesc* sd;
-  unsigned texture;                    // GL name or 0
+  const ShaderDesc* sd; int pass;
+  unsigned texture;                    // GL name or 0 (0 == Unity's default white texture)
   Color tint;                          // _Color
+  float brightness;                    // _Brightness (ButtonGray)
   Vector2 stScale, stOffset;           // _MainTex_ST
   const Vector3* positions; const Vector2* uvs; const Color32* colors; int vertexCount;
   const int* indices; int indexCount;  // triangles
@@ -31,10 +56,15 @@ bool Init(int viewW, int viewH, int viewX0, int viewY0, bool rotated90);
 void Shutdown();
 
 // logical surface / render targets
+void BeginFrame();                                      // clears the logical surface (colour black + depth)
 void BindTarget(RenderTexture* rt);                     // null: the logical surface FBO
 void BeginCamera(int x, int y, int w, int h, bool clearColor, bool clearDepth, Color bg, const Matrix4x4& view, const Matrix4x4& proj);
 void Draw(const DrawCall& dc);
 void EndFrameAndPresent();                              // blit logical surface to the display, vglSwapBuffers
+// Copies the colour buffer of the current target into `dst` (screen-sized texture); used by Sepia/Capture style image effects.
+void CopyTargetTo(unsigned tex, int w, int h);
+// fullscreen pass helper: draws `tex` over the whole target through the shader `sd` (Graphics.Blit)
+void BlitFullscreen(unsigned srcTex, const ShaderDesc* sd, Color tint, float brightness);
 
 // textures (Texture2D / RenderTexture glue)
 unsigned CreateTexture(int w, int h, int packFormat, const void* pixels);       // DQV_TF_* formats; pixels may be null
@@ -46,5 +76,7 @@ void DestroyRenderTexture(unsigned fbo, unsigned colorTex, unsigned depthRb);
 
 const ShaderDesc* FindShader(const char* name);         // engine/shaders.cpp; never null (falls back to the default MUL desc)
 int ShaderId(const ShaderDesc*);
+int ShaderCount();
+const ShaderDesc* ShaderAt(int i);
 
 }}  // namespace miniunity::backend
