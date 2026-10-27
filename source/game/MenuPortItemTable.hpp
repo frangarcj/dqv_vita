@@ -163,7 +163,7 @@ public:
   static MenuPortItem* Make_StartMenuFirst(short port, short type);
   static MenuPortItem* Make_StartMenuSecond(short port, short type);
   static MenuPortItem* Make_StartMenuSelect(short port, short type);
-  static MenuPortItem* Make_StartNameEntry(short port, short type);   // [unported]
+  static MenuPortItem* Make_StartNameEntry(short port, short type);
   static MenuPortItem* Make_SaveOverwrite(short port, short type);
   static MenuPortItem* Make_ShopRoot(short port, short type);
   static MenuPortItem* Make_ShopBuy(short port, short type);
@@ -180,7 +180,7 @@ public:
   static MenuPortItem* Make_FightStadiumAbort(short port, short type);
   static MenuPortItem* Make_ViewVolumeDecision(short port, short type);
   static MenuPortItem* Make_TitleTouch(short port, short type);
-  static MenuPortItem* Make_PortalButton(short port, short type);   // [unported]
+  static MenuPortItem* Make_PortalButton(short port, short type);
   static MenuPortItem* Make_NetworkRoot(short port, short type);   // [unported]
   static MenuPortItem* Make_NetworkPLST(short port, short type);   // [unported]
   static MenuPortItem* Make_NetworkCODE(short port, short type);   // [unported]
