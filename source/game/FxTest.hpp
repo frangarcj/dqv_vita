@@ -1,0 +1,6 @@
+// game/FxTest.hpp -- OWNER: WP6 (dev aid).  Screen-effect test scene: if ux0:data/dqv/fxtest<slot>.on exists the game boots into a checkerboard scene (MainCamera + MenuCamera +
+// Fade + Capture, no native calls) and triggers one effect.  File content: "<effect> [start frame]" with effect one of
+//   battle | darklamp | morning | riremito | tabi | tabirev | spot | torch | sepia
+// Use with shot_frames in dqvn<slot>.cfg (tools/run_vita3k.sh: FXTEST="battle 40" SHOT_FRAMES=...).
+#pragma once
+namespace FxTest { bool Requested(); void Create(); }

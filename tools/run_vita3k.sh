@@ -50,9 +50,11 @@ rm -f "$FS/ux0/data/dqv/trace$SLOT.on" "$FS/ux0/data/dqv/replay$SLOT.on"
 # TRACE=<frames>: record packets of this run (ux0:data/dqv/trace<slot>/, copied to build/trace/; check with tools/pktcheck.py).  REPLAY=1: replay the trace of the previous TRACE run (no GameUpdate)
 [ -n "${TRACE:-}" ] && { rm -rf "$FS/ux0/data/dqv/trace$SLOT"; echo "$TRACE" > "$FS/ux0/data/dqv/trace$SLOT.on"; }
 [ -n "${REPLAY:-}" ] && printf 'quit=1\n' > "$FS/ux0/data/dqv/replay$SLOT.on"
-rm -f "$FS/ux0/data/dqv/input_script$SLOT.txt" "$FS/ux0/data/dqv/charatest$SLOT.on"
+rm -f "$FS/ux0/data/dqv/input_script$SLOT.txt" "$FS/ux0/data/dqv/charatest$SLOT.on" "$FS/ux0/data/dqv/fxtest$SLOT.on"
 # CHARATEST="<first CharaTex idx> <count>": boot into the billboard sprite test scene (game/CharaTest.cpp) instead of the title
 [ -n "${CHARATEST:-}" ] && echo "$CHARATEST" > "$FS/ux0/data/dqv/charatest$SLOT.on"
+# FXTEST="<battle|darklamp|morning|riremito|tabi|tabirev|spot|torch|sepia> [start frame]": boot into the screen-effect test scene (game/FxTest.cpp)
+[ -n "${FXTEST:-}" ] && echo "$FXTEST" > "$FS/ux0/data/dqv/fxtest$SLOT.on"
 [ -n "${INPUT_SCRIPT:-}" ] && cp "$INPUT_SCRIPT" "$FS/ux0/data/dqv/input_script$SLOT.txt"
 START_TS=$(date +%s)
 

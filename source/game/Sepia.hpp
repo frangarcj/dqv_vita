@@ -1,13 +1,13 @@
-// game/Sepia.hpp -- OWNER: WP6  [HEADER-FIRST STUB: declarations are the contract, bodies in Sepia.cpp are stubs]
-// C# source of truth: re/cs_out/Assembly-CSharp/Sepia.cs   (translate line by line, keep names; see README "Conventions")
+// game/Sepia.hpp -- OWNER: WP6.  Port of Sepia.cs: screen sepia as an OnRenderImage component on the main camera (Custom/Sepia = CG op SEPIA_SCR).
+// C# source of truth: re/cs_out/Assembly-CSharp/Sepia.cs
 #pragma once
-#include <string>
-#include <vector>
 #include "miniunity.hpp"
 using namespace miniunity;
 
-class Sepia {
+class Sepia : public Component {
 public:
   static void Setup();
   static void Release();
+  void OnRenderImage(Texture* src, Texture* dst) override;
+  bool HasRenderImage() const override { return true; }
 };

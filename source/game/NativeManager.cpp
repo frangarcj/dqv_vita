@@ -340,16 +340,6 @@ void NativeManager::cmd_back_color() {
 void NativeManager::cmd_screen_effect() {
   Debug::Log("cmd_screen_effect()");
   int v = GetInt();
-  // Capture.ScreenEffect(v) also reads floats via GetFloatEx for the spotlight effect (Capture.cs:100-111): consumed here so the float
-  // stream stays aligned even though Capture is a stub. WP6 moves this into Capture::ScreenEffect.
-  if ((v & 0xFF) == 7 && !(v & 0x8000)) {
-    if (v & 0x100) { float x = GetFloatEx(), y = GetFloatEx(), z = GetFloatEx(); Spotlight::Create((v & 0x800) != 0, x, y, z); }
-    if (v & 0x200) { float a = GetFloatEx(), b = GetFloatEx(), c = GetFloatEx(), d = GetFloatEx(); Spotlight::SetSideColor(a, b, c, d); }
-    if (v & 0x400) { float a = GetFloatEx(), b = GetFloatEx(), c = GetFloatEx(), d = GetFloatEx(); Spotlight::SetLightColor(a, b, c, d); }
-    Spotlight::SetSize((v >> 16) & 0xFFFF);
-    Spotlight::SetVisible((v & 0x1000) != 0);
-    return;
-  }
   Capture::ScreenEffect(v);
 }
 void NativeManager::cmd_se_play() { Sound::PlaySE(GetInt()); }

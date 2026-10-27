@@ -118,7 +118,9 @@ struct Item { Renderer* r; Mesh* mesh; int sub; Material* mat; const backend::Sh
 struct Renderable { GameObject* g; MeshRenderer* r; MeshFilter* mf; TextMesh* tm; Matrix4x4 model; };
 
 static std::vector<Renderable> s_renderables;
-static RenderTexture* g_imageSrc;                  // OnRenderImage source: filled by Graphics.Blit from the current target
+static RenderTexture* g_imageSrc;                  // OnRenderImage source: the camera renders straight into it (g_forceTarget) when one of its components has an OnRenderImage
+static RenderTexture* g_forceTarget;
+static bool g_imageFilled;
 static std::vector<Matrix4x4> s_models;
 
 static void GatherRenderables() {
@@ -153,7 +155,7 @@ static Vector3 MeshCenter(const Mesh* m) {
 static std::vector<Color32> s_colScratch;
 
 static void RenderCamera(Camera* cam) {
-  RenderTexture* rt = cam->targetTexture;
+  RenderTexture* rt = cam->targetTexture ? cam->targetTexture : g_forceTarget;
   backend::BindTarget(rt);
   Rect pr = cam->pixelRect();
   int x = (int)std::lround(pr.x), y = (int)std::lround(pr.y), w = (int)std::lround(pr.width), h = (int)std::lround(pr.height);
@@ -231,12 +233,18 @@ void RenderAllCameras() {
   }
   std::stable_sort(cams.begin(), cams.end(), [](Camera* a, Camera* b) { return a->depth < b->depth; });
   for (Camera* c : cams) {
+    // OnRenderImage (Sepia): Unity renders the camera into a temporary texture, then the component Blits it to the screen. `src` is a screen-sized
+    // RenderTexture the camera renders into directly (no copy); the Blit then replaces the screen content.
+    bool post = false;
+    if (!c->targetTexture) for (Component* comp : c->gameObject->components) if (comp->enabled && !comp->destroyed && comp->HasRenderImage()) post = true;
+    if (post) { if (!g_imageSrc) g_imageSrc = new RenderTexture(Screen::width, Screen::height, 16); g_forceTarget = g_imageSrc; }
     RenderCamera(c);
-    // OnRenderImage: Unity calls it on the components of the camera's GameObject after the camera rendered (Sepia). `src` is a screen-sized
-    // texture that Graphics.Blit fills from the current target on demand, so components that do not use it cost nothing.
-    if (!c->targetTexture) {
-      if (!g_imageSrc) g_imageSrc = new RenderTexture(Screen::width, Screen::height, 0);
-      for (Component* comp : c->gameObject->components) if (comp->enabled && !comp->destroyed) comp->OnRenderImage(g_imageSrc, nullptr);
+    g_forceTarget = nullptr;
+    if (post) {
+      backend::BindTarget(nullptr);
+      g_imageFilled = true;
+      for (Component* comp : c->gameObject->components) if (comp->enabled && !comp->destroyed && comp->HasRenderImage()) comp->OnRenderImage(g_imageSrc, nullptr);
+      g_imageFilled = false;
     }
   }
 }
@@ -256,7 +264,7 @@ void Graphics::Blit(Texture* src, Texture* dst, Material* mat) {
   (void)dst;                                   // always the camera's current target (OnRenderImage on the screen cameras)
   const backend::ShaderDesc* sd = backend::FindShader(mat->shader->name.c_str());
   Texture* t = mat->mainTexture ? mat->mainTexture : src;
-  if (src && t == src) { RenderTexture* r = dynamic_cast<RenderTexture*>(src); if (r) backend::CopyTargetTo(r->colorTex, r->width, r->height); }   // OnRenderImage source = the target as rendered so far
+  if (src && t == src && !engine::g_imageFilled) { RenderTexture* r = dynamic_cast<RenderTexture*>(src); if (r) backend::CopyTargetTo(r->colorTex, r->width, r->height); }   // OnRenderImage source = the target as rendered so far
   backend::BlitFullscreen(t ? t->GetNativeTextureID() : 0, sd, mat->color, 1.f);
 }
 
