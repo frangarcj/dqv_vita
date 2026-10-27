@@ -21,6 +21,7 @@ public:
   static Vector3 s_vtx[4];
   static Vector2 s_uv[4];
   Material* m_materials[3] = { nullptr, nullptr, nullptr };
+  std::vector<Material*> m_owned;                 // clones made for this part: handed to the UnityOBJList in Build() so they are destroyed with it (C#: left to the GC)
   Vector2 m_max = Vector2(-3.402823466e+38f, 3.402823466e+38f);          // (float.MinValue, float.MaxValue)
 
   explicit MeshMaker(Material* material);

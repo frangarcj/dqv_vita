@@ -3,6 +3,7 @@
 //                                               i.e. a scripted "button press" that reaches GameUpdate like a real one (works while Global.Flag has no fade/pause bits).
 //   ui_tap=FRAME:PORT*1000+BUTTONID[,...]       simulates a touch release on that MenuPortItem button (sends [1, buttonId, gamepad] to native exactly like MenuPortItem.Update).
 //   ui_name=FRAME:PORT                          answers the name-entry screen (InputName, WP4b) with "Tester": Send(2,len) + SendBytes(utf8).
+//   ui_cycle=FRAME:SCREEN_ID                    builds and closes that screen 10 times (UI-MEM lines in the log must stay flat: leak check)
 //   ui_open=FRAME:SCREEN_ID[,...]               builds MenuPortItemTable screen SCREEN_ID on a spare port (28..31) at that frame, shown permanently (m_bIgnoreDrawRequset).
 // Nothing happens unless the cfg has these keys.  tools/run_vita3k.sh writes only shot_frames, so append the lines to the cfg by hand / with UI_CFG="..." (see script).
 #pragma once

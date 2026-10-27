@@ -3,8 +3,7 @@
 #include "utils/logger.h"
 
 Mesh* OwnMesh(MeshFilter* mf) {
-  if (!mf->sharedMesh) { mf->sharedMesh = new Mesh(); mf->meshIsInstance = true; return mf->sharedMesh; }
-  return mf->mesh();
+  return mf->mesh();            // WP1's MeshFilter::mesh() creates an engine-owned empty instance for an empty filter (like Unity)
 }
 
 Vector3 MeshMaker::s_vtx[4];
@@ -23,6 +22,7 @@ void MeshMaker::Clear() {
   l_tryList.clear();
   l_tryList.emplace_back();
   for (int i = 0; i < 3; i++) m_materials[i] = nullptr;
+  m_owned.clear();
   m_max = Vector2(-3.402823466e+38f, 3.402823466e+38f);
 }
 
@@ -121,6 +121,7 @@ void MeshMaker::Build(UnityOBJList& uol, GameObject* obj, int indent) {
   mesh->Optimize();
   mesh->RecalculateBounds();
   uol.Adds(mesh, meshFilter, meshRenderer);
+  for (Material* m : m_owned) uol.Add(m);
   obj->layer = 8;
   meshRenderer->enabled = false;
 }

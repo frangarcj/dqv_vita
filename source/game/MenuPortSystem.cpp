@@ -15,6 +15,12 @@ MenuPort* MenuPortSystem::s_ports[32];
 int MenuPortSystem::s_pushState = 0;
 Ray MenuPortSystem::s_ray;
 int MenuPortSystem::s_framesRendered = 0;
+static int s_memLogPort = -1;       // set when a port closed: next frame (after the deferred Destroy ran) log the live object counts
+
+void MenuPortSystem::LogUiMem(const char* tag) {
+  Resources::Stats st = Resources::GetStats();
+  l_info("UI-MEM %s: go=%d comp=%d mat=%d mesh=%d tex=%d(resident %d) live=%d", tag, st.gameObjects, st.components, st.materials, st.meshes, st.textures, st.texturesResident, st.live);
+}
 
 short* dqv_menu_unity_buffer() { return MenuPortSystem::s_unityBuffer; }
 short* dqv_menu_native_buffer() { return MenuPortSystem::s_nativeBuffer; }
@@ -82,6 +88,7 @@ void MenuPortSystem::internalUpdate() {
   bool pressRay = TouchPad::GetPressRay(s_ray);
   NativeCall::UnityRenderEvent(1);          // "ALWAYS first (even when paused)" (01 §1): uploads the text canvas rasterised by native
   s_framesRendered++;
+  if (s_memLogPort >= 0) { char t[40]; snprintf(t, sizeof(t), "after close of port %d", s_memLogPort); LogUiMem(t); s_memLogPort = -1; }
   UiSelfTest::Tick(Time::frameCount);
   if ((Global::Flag & 0x30000) != 0) {
     s_pushState = pressRay ? 4 : 0;
@@ -105,6 +112,7 @@ void MenuPortSystem::internalUpdate() {
           menuPort->Close();
           delete menuPort;                    // (C#: garbage collected; the parts' GameObjects are destroyed by Close() at end of frame)
           s_ports[num] = nullptr;
+          s_memLogPort = num;
           l_info("MenuPort: close port %d (frame %d)", (int)num, Time::frameCount);
         }
         break;

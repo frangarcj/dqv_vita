@@ -13,7 +13,8 @@
 namespace UiSelfTest {
 
 struct Ev { int frame; int value; bool done; };
-static std::vector<Ev> s_press, s_open, s_tap, s_name;
+static std::vector<Ev> s_press, s_open, s_tap, s_name, s_cycle;
+static int s_cycleScreen = -1, s_cycleLeft = 0; static MenuPortItem* s_cycleItem; static short s_cyclePort = 31;
 static bool s_loaded;
 static short s_nextPort = 16;      // ports 1..15 are native's, 16..31 are ours (max 16 screens)
 
@@ -36,6 +37,7 @@ static void Load() {
     if (!strncmp(line, "ui_press=", 9)) Parse(line + 9, s_press);
     else if (!strncmp(line, "ui_open=", 8)) Parse(line + 8, s_open);
     else if (!strncmp(line, "ui_tap=", 7)) Parse(line + 7, s_tap);
+    else if (!strncmp(line, "ui_cycle=", 9)) Parse(line + 9, s_cycle);
     else if (!strncmp(line, "ui_name=", 8)) Parse(line + 8, s_name);
   }
   fclose(f);
@@ -64,6 +66,17 @@ void Tick(int frame) {
       it->SendBytes('T', 'e', 's', 't', 'e', 'r');
       l_info("UiSelfTest: name entry answer sent on port %d at frame %d", e.value, frame);
     }
+  for (Ev& e : s_cycle)
+    if (!e.done && frame >= e.frame) { e.done = true; s_cycleScreen = e.value; s_cycleLeft = 10; MenuPortSystem::LogUiMem("cycle start"); }
+  if (s_cycleScreen >= 0) {                              // build on one frame, close on the next (Close() + delete, like MenuPortSystem command 2): counts must stay flat
+    if (s_cycleItem) { s_cycleItem->Close(); delete s_cycleItem; MenuPortSystem::s_ports[s_cyclePort] = nullptr; s_cycleItem = nullptr; if (s_cycleLeft == 0) { s_cycleScreen = -1; l_info("UiSelfTest: cycle done"); } }
+    else if (s_cycleLeft > 0) {
+      s_cycleLeft--;
+      s_cycleItem = dynamic_cast<MenuPortItem*>(MenuPort::CreateMenuPort(s_cyclePort, 1, (short)s_cycleScreen));
+      if (s_cycleItem) { s_cycleItem->SetVisible(true); MenuPortSystem::s_ports[s_cyclePort] = s_cycleItem; }
+      MenuPortSystem::LogUiMem("cycle built");
+    }
+  }
   for (Ev& e : s_open)
     if (!e.done && frame >= e.frame) {
       e.done = true;

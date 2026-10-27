@@ -20,6 +20,7 @@ public:
   static MenuPort::Param Receive(short port);   // invalid Param (operator bool == false) when the port has no message
   void LateUpdate() override { internalUpdate(); }
   static int s_framesRendered;
+  static void LogUiMem(const char* tag);     // live GameObjects/components/materials/meshes/textures (logged after every port close: must stay flat over open/close cycles)
 private:
   void internalUpdate();
   static int s_pushState;

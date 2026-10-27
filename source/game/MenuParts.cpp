@@ -370,7 +370,12 @@ void MenuParts::Awake() {
   m_gamepad = 0;
 }
 
-void MenuParts::OnDestroy() { m_uol.Destroy(); }
+void MenuParts::OnDestroy() {
+  // frame parts get their mesh lazily (IFrame -> filter.mesh) and it is not in m_uol: free the filter's instance mesh too
+  if (MeshFilter* mf = gameObject->GetComponent<MeshFilter>())
+    if (mf->sharedMesh && mf->meshIsInstance) Object::Destroy(mf->sharedMesh);
+  m_uol.Destroy();
+}
 
 void MenuParts::SetVisible(bool bShow) {
   if (renderer() != nullptr) renderer()->enabled = bShow;
@@ -393,7 +398,7 @@ void MenuParts::SetTouchScreenButton(short buttonId, short gamePad) {
 void MenuParts::ChangeParts(int partsNo, bool bCloneMaterial, bool bForceDivTriangles) {
   if (s_info[m_nowParts].m_texNo != s_info[partsNo].m_texNo || bCloneMaterial || bForceDivTriangles) {
     m_maker->DivTriangles(s_info[partsNo].GetMaterial(bCloneMaterial));
-    if (bCloneMaterial) m_uol.Add(m_maker->GetNowMaterial());
+    if (bCloneMaterial) { m_uol.Add(m_maker->GetNowMaterial()); }
   }
   m_nowParts = partsNo;
 }
@@ -604,6 +609,12 @@ void MenuParts::VariableWindow(int no, float sizeW, float sizeH, int indent) {
   m_maker->ReBuild(gameObject, indent);
 }
 
+MeshMaker* MenuParts::NewMaker(int partsNo, bool bClone) {
+  MeshMaker* mk = new MeshMaker(s_info[partsNo].GetMaterial(bClone));
+  if (bClone) mk->m_owned.push_back(mk->m_materials[0]);
+  return mk;
+}
+
 MenuParts* MenuParts::CreateIconTexture(int indent, float x, float y, float z, float size) {
   MenuParts* menuParts = (new GameObject())->AddComponent<MenuParts>();
   Material* material = new Material(l_partsShader);
@@ -620,6 +631,7 @@ void MenuParts::AddChangeIconTexture(int indent, float x, float y, float z, floa
   Material* material = new Material(l_partsShader);
   m_list.push_back(std::make_shared<ITexture>(material));
   m_maker->DivTriangles(material);
+  m_maker->m_owned.push_back(material);
   m_maker->SetVertex(CalcPartsPosition(indent, x, y, z), size, size);
   m_maker->SetUV(0.f, 0.f, 1.f, 1.f);
   m_maker->Apply(bInBounds);
@@ -627,7 +639,7 @@ void MenuParts::AddChangeIconTexture(int indent, float x, float y, float z, floa
 
 MenuParts* MenuParts::CreateBuildVariableWindow(int no, float sizeW, float sizeH, int indent, bool bCloneMaterial) {
   MenuParts* menuParts = (new GameObject())->AddComponent<MenuParts>();
-  menuParts->m_maker = new MeshMaker(s_info[menuParts->m_nowParts = 4].GetMaterial(bCloneMaterial));
+  menuParts->m_maker = NewMaker(menuParts->m_nowParts = 4, bCloneMaterial);
   menuParts->AddSquare(Vector3::zero, no, true, sizeW, sizeH);
   menuParts->m_maker->Build(menuParts->m_uol, menuParts->gameObject, indent);
   return menuParts;
@@ -644,14 +656,14 @@ MenuParts* MenuParts::CreateButton(float width, float height, short buttonId, sh
 
 MenuParts* MenuParts::CreateButton(float width, float height, short buttonId, short gamepad, short buttonType, Color color) {
   MenuParts* menuParts = (new GameObject())->AddComponent<MenuParts>();
-  menuParts->m_maker = new MeshMaker(s_info[menuParts->m_nowParts = 7].GetMaterial(true));
+  menuParts->m_maker = NewMaker(menuParts->m_nowParts = 7, true);
   menuParts->AddButton(Vector3::zero, width, height, buttonId, gamepad, buttonType, color);
   return menuParts;
 }
 
 MenuParts* MenuParts::CreateButtonIcon(int partsNo, int no, float size, short buttonId, short gamepad) {
   MenuParts* menuParts = (new GameObject())->AddComponent<MenuParts>();
-  menuParts->m_maker = new MeshMaker(s_info[menuParts->m_nowParts = partsNo].GetMaterial(true));
+  menuParts->m_maker = NewMaker(menuParts->m_nowParts = partsNo, true);
   menuParts->AddButtonIcon(Vector3::zero, no, size, buttonId, gamepad);
   return menuParts;
 }

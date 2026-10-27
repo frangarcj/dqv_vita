@@ -185,7 +185,7 @@ public:
   static Vector3 CalcSquareSize(int partsNo, float sizeW, float sizeH) { return s_info[partsNo].CalcSquareSize(sizeW, sizeH); }
   template <class T = MenuParts> static T* Create(int partsNo, bool bCloneMaterial = false) {
     T* val = (new GameObject())->AddComponent<T>();
-    val->m_maker = new MeshMaker(s_info[val->m_nowParts = partsNo].GetMaterial(bCloneMaterial));
+    val->m_maker = NewMaker(val->m_nowParts = partsNo, bCloneMaterial);
     return val;
   }
   static MenuParts* CreateWindow0(float width, float height);
@@ -211,6 +211,7 @@ protected:
   // typed access helper (C# `component.GetComponent<T>()` on this)
   template <class T> T* GetComponent() { return gameObject->GetComponent<T>(); }
 private:
+  static MeshMaker* NewMaker(int partsNo, bool bClone);   // MeshMaker over s_info[partsNo]'s material (a clone owned by the part when bClone)
   static void InitFrameParts(MenuParts* val, GameObject* gameObject, int frameNo, int indent, float x, float y, float z, bool bUseCollider, bool bDynamicMesh);
   static Material* l_colorFontList[7];
   static RaycastHit l_hit;
