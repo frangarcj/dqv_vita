@@ -131,6 +131,12 @@ Run: `CFG_EXTRA='ui_tour=150:57,150:58,...' tools/run_vita3k.sh 75 ""` -> `build
 | not exercised | 26/25 with real data, 85/86/92 content, touch hit-testing on real hardware | |
 Contact sheets: `build/ui_sheets/sheet1..6.png` (not committed); per-screen shots `build/ui_sheets/dqvn5_ui<ID>.jpg`.
 
+### Config, language, saves (WP4)
+
+* **Config file**: `ux0:data/dqv/config.txt` (`key=value`, `#` comments; read first by `platform/cfg.cpp`, then the per-slot `dqvn<slot>.cfg` overrides). Keys: `lang=en|ja|ko|zh-tw|zh-cn` (or 0..4; default `en`) -> `GetLangages::Init()` (Boot) -> `DevInit(lang)`, the quit dialog text, MenuParts font (`Menu/SE-GARRIR`, `GMaruGoPro-M`, `FOTK-YDHopeL`, `FZHTK_TL`, `FZHTK_SL`) and every `m_langagesNumber` branch of the screens. Verified in Vita3K: start menu in EN, JA, KO, zh-TW, zh-CN (fonts + native canvas text); the EN atlas' rotated ("flipped") glyphs (star, down-triangle, N) render upright.
+* **Saves**: written by libdq5core itself (`Backup_Write` -> `ux0:data/dqv/saves<slot>/data1..5.dat` = 15360 bytes each (the 5 adventure logs / autosave), `data9.dat` = 512 bytes (system/options)); the host only provides the directory. Verified end to end: New Game ("Tester") in one boot -> next boot "Continue your adventure" shows `1: Tester LV 1 000:00 Prologue`. "Continue a suspended adventure" is enabled by the native suspend data; the C# never triggers it (`OnApplicationPause` only pauses sound, `ApplicationQuit` only shows the quit dialog): the native writes it from its own menu and then asks the host to quit with port-0 cmd 999 (`ApplicationQuit::Create`), so nothing extra is needed on the Vita beyond that dialog and the PS-button pause (`Sound::SystemPause`).
+* **Cloud Save / Google Drive**: `game/NetConnectionStub` = category-4 port in the C#'s "NotReachable" behaviour (status bit1 off, cloud ops answer 408, SQMK auth silently fails, present codes 801); the native shows "Connection failed. Please check your signal and try again." and returns to the menu (verified, no hang).
+
 ## Open problems / next steps
 
 * WP3: real `Sound` (banks, BGM/SE lists, `Sound.SystemUpdate`), `ApplicationQuit` dialog (sceMsgDialog), pointer cursor (Select) + the ePadState/ray machinery for MenuPort buttons, `--replay` of `.pkt` traces, config file (confirm=circle, layout), Global.Flag gating tests with real fades.

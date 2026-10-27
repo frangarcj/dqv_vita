@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include "config.h"
+#include "game/GetLangages.hpp"
 #include "loader/loader.h"
 #include "utils/logger.h"
 
@@ -66,8 +67,8 @@ bool LoadFileList() {
 
 bool DeviceInit() {
     // NativeCall.DeviceInit(): DevInit(streamingAssetsPath-derived OBB path, persistentDataPath + "/", lang, deviceInfo)
-    bool r = DevInit(OBB_PATH, SAVE_PATH, DQV_LANG, s_deviceInfo);
-    l_info("DevInit(\"%s\", \"%s\", lang=%d, devInfo=%d) -> %d", OBB_PATH, SAVE_PATH, DQV_LANG, s_deviceInfo, (int)r);
+    bool r = DevInit(OBB_PATH, SAVE_PATH, GetLangages::m_langagesNumber, s_deviceInfo);
+    l_info("DevInit(\"%s\", \"%s\", lang=%d, devInfo=%d) -> %d", OBB_PATH, SAVE_PATH, GetLangages::m_langagesNumber, s_deviceInfo, (int)r);
     return r;
 }
 

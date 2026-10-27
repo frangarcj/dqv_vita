@@ -1,5 +1,6 @@
 // game/ApplicationQuit.cpp -- OWNER: WP3. See ApplicationQuit.hpp. C# source: ApplicationQuit.cs
 #include "game/ApplicationQuit.hpp"
+#include "game/GetLangages.hpp"
 
 #include <cstring>
 #include <vector>
@@ -28,7 +29,7 @@ void ApplicationQuit::SystemInit(const std::string& quitmsg) {
     std::vector<std::string> array;
     size_t p = 0;
     while (true) { size_t q = quitmsg.find('\t', p); array.push_back(quitmsg.substr(p, q == std::string::npos ? std::string::npos : q - p)); if (q == std::string::npos) break; p = q + 1; }
-    size_t num = (size_t)DQV_LANG * 4;
+    size_t num = (size_t)GetLangages::m_langagesNumber * 4;
     if (array.size() >= num + 4) { s_title = array[num]; s_message = array[num + 1]; s_yes = array[num + 2]; s_no = array[num + 3]; }
   }
   s_quitStatus = 0;

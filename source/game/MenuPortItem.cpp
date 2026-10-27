@@ -147,5 +147,5 @@ void MenuPortItem::Update(int pushState, Ray& ray) {
 void MenuPortItem::DebugFill() {
   for (short id : m_visCodes) SetItemCode(id, 1);
   for (auto& kv : m_partsControl)
-    if (dynamic_cast<MenuParts::IText*>(kv.second.get())) kv.second->Change(std::string("Sample 123"));
+    if (dynamic_cast<MenuParts::IText*>(kv.second.get())) kv.second->Change(std::string("Sample 123 \xE2\x98\x85\xE2\x96\xBCN"));
 }

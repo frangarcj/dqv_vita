@@ -2,6 +2,7 @@
 // Differences: no OBB-download branch (dataPath always ends with ".obb"), no NoNeon, Escape handling goes through ApplicationQuit stubs,
 // logo timing is shortened with DQV_FAST_BOOT (CMake option, default ON while developing) so test runs reach the native boot quickly.
 #include "game/Boot.hpp"
+#include "game/GetLangages.hpp"
 
 #include "game/ApplicationQuit.hpp"
 #include "native/native_bridge.hpp"
@@ -82,7 +83,7 @@ Coroutine Boot::Logo() {
 
 Coroutine Boot::StartCo() {
   Screen::fullScreen = true;
-  // GetLangages.Init(): language = English (DQV_LANG), see NativeCall::DeviceInit
+  GetLangages::Init();                                                // language from the config (README "Language")
   { TextAsset* qm = Resources::Load<TextAsset>("boot/quitmsg"); ApplicationQuit::SystemInit(qm ? qm->text() : std::string()); }   // Boot.m_quitmsg
   {
     Coroutine i2 = Logo();
