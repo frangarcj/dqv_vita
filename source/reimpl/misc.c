@@ -105,6 +105,28 @@ int nanosleep_soloader(const void *req, void *rem) {
     return 0;
 }
 
+/* Surface geometry as seen by the game (portrait 306x544 pillar-boxed into the 960x544 screen).
+ * Strong definitions of the weak defaults in lib/falso_ndk (ANativeWindow.cpp, utils/controls.cpp). */
+#include "config.h"
+int ANativeWindow_fake_width  = DQV_SCREEN_W;
+int ANativeWindow_fake_height = DQV_SCREEN_H;
+int AInput_touch_x_off = DQV_SCREEN_X0;       /* touches are translated into the centred rectangle */
+int AInput_touch_y_off = DQV_SCREEN_Y0;
+int AInput_touch_w     = DQV_SCREEN_W;
+int AInput_touch_h     = DQV_SCREEN_H;
+
+/* libmain's ANativeActivity_getInputQueue() returns NULL because we never run ANativeActivity_onCreate
+ * (libmain is only a symbol provider). libunity polls it each frame: hand out FalsoNDK's singleton
+ * AInputQueue (AInputQueue_create() also starts the touch polling thread). The loader binds libunity's
+ * import to this function (prefer_table in loader.c). */
+#include <falso_ndk/AInput.h>
+void *ANativeActivity_getInputQueue_soloader(void) {
+    static int logged;
+    void *q = AInputQueue_create();
+    if (!logged) { logged = 1; l_info("ANativeActivity_getInputQueue -> fake AInputQueue %p", q); }
+    return q;
+}
+
 /* ANativeWindow: one global fake window (the surface is the Vita screen). */
 void *ANativeWindow_fromSurface_soloader(void *env, void *surface) {
     static ANativeWindow *win;

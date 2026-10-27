@@ -56,11 +56,11 @@ static int boot_thread(SceSize args, void *argp) {
     int n = loader_call_jni_onload(&jvm);
     l_success("JNI_OnLoad called on %d modules", n);
 
-    unity_boot();                  /* TODO(unity): UnityPlayer native init (see unity_boot.c) */
+    int r = unity_boot();          /* UnityMain thread: UnityPlayer boot + nativeRender loop (unity_boot.c) */
 
-    l_success("SKELETON OK");
-    sceClibPrintf("SKELETON OK\n");
-    return 0;     /* main() then exits the process (no Unity boot yet) */
+    l_warn("unity_boot returned %d, exiting", r);
+    sceClibPrintf("DQV: unity_boot returned %d\n", r);
+    return 0;
 }
 
 int main() {

@@ -68,11 +68,18 @@ static int ends_with(const char *s, const char *suffix) {
     return a >= b && strcmp(s + a - b, suffix) == 0;
 }
 
+/* "pfx" or "pfx/..." (whole path components only) */
+static int path_has_prefix(const char *p, const char *pfx) {
+    size_t l = strlen(pfx);
+    return strncmp(p, pfx, l) == 0 && (p[l] == 0 || p[l] == '/');
+}
+
 /*
- * TODO(data): the Data/OBB agent decides what lives where. Hooks provided:
+ * Android path -> Vita path. Mapping rules:
  *   /proc/cpuinfo, /proc/meminfo, /dev/urandom   -> files shipped in the VPK (app0:)
  *   *.obb                                        -> OBB_PATH   (Unity reads it as a zip)
- *   *.apk                                        -> DATA_PATH "base.apk" (Unity reads assets from it)
+ *   *.apk                                        -> APK_PATH   (Unity reads it as a zip)
+ *   /data/data/<pkg>[/files|/cache|..]            -> DATA_PATH (files/, cache/ are real dirs there)
  *   other absolute paths                         -> ROOT_PATH + path
  */
 const char *io_map_path(const char *in, char *out, size_t n) {
@@ -88,16 +95,27 @@ const char *io_map_path(const char *in, char *out, size_t n) {
         (strcmp(in + 24, "present") == 0 || strcmp(in + 24, "possible") == 0 || strcmp(in + 24, "online") == 0)) {
         snprintf(out, n, "app0:/cpu_present"); return out;
     }
+    if (strcmp(in, "/proc/self/maps") == 0) { snprintf(out, n, "%s", MAPS_PATH); return out; }
     if (strcmp(in, "/dev/urandom") == 0 || strcmp(in, "/dev/random") == 0) { snprintf(out, n, "app0:/urandom"); return out; }
 
     char tmp[PATH_MAX];
     snprintf(tmp, sizeof(tmp), "%s", in);
     collapse_path(tmp);
 
+    /* the APK / OBB Android paths (ANDROID_APK_PATH / ANDROID_OBB_PATH in config.h) -> real files */
     if (ends_with(tmp, ".obb")) { snprintf(out, n, "%s", OBB_PATH); return out; }
-    if (ends_with(tmp, ".apk")) { snprintf(out, n, "%s", DATA_PATH "base.apk"); return out; }
+    if (ends_with(tmp, ".apk")) { snprintf(out, n, "%s", APK_PATH); return out; }
+
+    /* app-private dir /data/data/<pkg>[/...] -> DATA_PATH: files/ (persistentDataPath, saves) and
+     * cache/ are real directories there. */
+    static const char app_pfx[] = "/data/data/" ANDROID_PACKAGE;
+    if (path_has_prefix(tmp, app_pfx)) {
+        snprintf(out, n, "%s%s", DATA_PATH, tmp + sizeof(app_pfx) - 1 + (tmp[sizeof(app_pfx) - 1] == '/'));
+        goto trim;
+    }
 
     snprintf(out, n, "%s%s", ROOT_PATH, tmp);
+trim:
     /* Vita's sceIo dislikes trailing slashes */
     size_t l = strlen(out);
     while (l > 1 && out[l - 1] == '/' && out[l - 2] != ':') out[--l] = 0;
@@ -105,7 +123,7 @@ const char *io_map_path(const char *in, char *out, size_t n) {
 }
 
 static void ensure_parent_dirs(const char *vita_path) {
-    if (strncmp(vita_path, ROOT_PATH, strlen(ROOT_PATH)) != 0) return;
+    if (strncmp(vita_path, DATA_PATH, strlen(DATA_PATH)) != 0) return;
     char tmp[PATH_MAX];
     snprintf(tmp, sizeof(tmp), "%s", vita_path);
     char *slash = strrchr(tmp, '/');
@@ -403,7 +421,11 @@ int fclose_soloader(FILE *f) {
 
 size_t fread_soloader(void *ptr, size_t size, size_t count, FILE *f) {
     if (io_is_std_stream(f)) return 0;
-    return sceLibcBridge_fread(ptr, size, count, f);
+    size_t r = sceLibcBridge_fread(ptr, size, count, f);
+#ifdef DQV_TRACE_IO
+    l_debug("fread(%p, %u, %u, %p): %u", ptr, (unsigned)size, (unsigned)count, f, (unsigned)r);
+#endif
+    return r;
 }
 
 size_t fwrite_soloader(const void *p, size_t sz, size_t n, FILE *f) {
@@ -413,7 +435,11 @@ size_t fwrite_soloader(const void *p, size_t sz, size_t n, FILE *f) {
 
 int fseek_soloader(FILE *f, long offset, int whence) {
     if (io_is_std_stream(f)) return -1;
-    return sceLibcBridge_fseek(f, offset, whence);
+    int r = sceLibcBridge_fseek(f, offset, whence);
+#ifdef DQV_TRACE_IO
+    l_debug("fseek(%p, %ld, %d): %d", f, offset, whence, r);
+#endif
+    return r;
 }
 
 long ftell_soloader(FILE *f) {
@@ -473,6 +499,7 @@ int setvbuf_soloader(FILE *f, char *buf, int mode, size_t size) {
 }
 
 int vfprintf_soloader(FILE *f, const char *fmt, va_list ap) {
+    char fixed[512]; fmt = fmt_fix(fmt, fixed, sizeof(fixed));
     if (io_is_std_stream(f)) {
         char buf[1024];
         int ret = vsnprintf(buf, sizeof(buf), fmt, ap);
@@ -491,6 +518,7 @@ int fprintf_soloader(FILE *f, const char *fmt, ...) {
 }
 
 int vprintf_soloader(const char *fmt, va_list ap) {
+    char fixed[512]; fmt = fmt_fix(fmt, fixed, sizeof(fixed));
     char buf[1024];
     int ret = vsnprintf(buf, sizeof(buf), fmt, ap);
     sceClibPrintf("%s", buf);
@@ -517,6 +545,7 @@ wint_t getwc_soloader(FILE *f) { return io_is_std_stream(f) ? WEOF : sceLibcBrid
 wint_t ungetwc_soloader(wint_t c, FILE *f) { return io_is_std_stream(f) ? WEOF : sceLibcBridge_ungetwc(c, f); }
 
 int vasprintf_soloader(char **strp, const char *fmt, va_list ap) {
+    char fixed[512]; fmt = fmt_fix(fmt, fixed, sizeof(fixed));
     va_list ap2;
     va_copy(ap2, ap);
     int n = vsnprintf(NULL, 0, fmt, ap2);

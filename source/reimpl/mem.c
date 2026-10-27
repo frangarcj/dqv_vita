@@ -17,6 +17,7 @@
  */
 
 #include "reimpl/mem.h"
+#include "reimpl/log.h"
 #include "utils/logger.h"
 
 #include <string.h>
@@ -131,4 +132,36 @@ void *mremap_soloader(void *old, size_t old_size, size_t new_size, int flags, ..
 int madvise_soloader(void *addr, size_t len, int advice) {
     (void)addr; (void)len; (void)advice;
     return 0;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* allocator wrappers: refuse (and report) absurd sizes                                         */
+/*                                                                                             */
+/* The 240 MiB newlib heap is all we have; a request above HUGE_ALLOC can only be a corrupted */
+/* size (seen: Unity's Shader deserialisation asking for 3.5 GB). Report who asked, fail it.   */
+/* ------------------------------------------------------------------------------------------ */
+#define HUGE_ALLOC (200u * 1024 * 1024)
+
+static int huge(size_t size, void *caller, const char *what) {
+    if (size <= HUGE_ALLOC) return 0;
+    l_error("%s(%u): refused, caller %p", what, (unsigned)size, caller);
+    log_stack_scan();
+    return 1;
+}
+
+void *malloc_soloader(size_t size) {
+    if (huge(size, __builtin_return_address(0), "malloc")) { errno = ENOMEM; return NULL; }
+    return malloc(size);
+}
+void *memalign_soloader(size_t align, size_t size) {
+    if (huge(size, __builtin_return_address(0), "memalign")) { errno = ENOMEM; return NULL; }
+    return memalign(align, size);
+}
+void *calloc_soloader(size_t n, size_t size) {
+    if (huge(n * size, __builtin_return_address(0), "calloc")) { errno = ENOMEM; return NULL; }
+    return calloc(n, size);
+}
+void *realloc_soloader(void *p, size_t size) {
+    if (huge(size, __builtin_return_address(0), "realloc")) { errno = ENOMEM; return NULL; }
+    return realloc(p, size);
 }

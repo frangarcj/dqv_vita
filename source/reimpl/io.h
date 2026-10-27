@@ -136,6 +136,12 @@ wint_t putwc_soloader(wchar_t c, FILE *f);
 wint_t getwc_soloader(FILE *f);
 wint_t ungetwc_soloader(wint_t c, FILE *f);
 int vasprintf_soloader(char **strp, const char *fmt, va_list ap);
+/* fmt.c: printf family accepting %z/%t/%j length modifiers */
+const char *fmt_fix(const char *fmt, char *out, size_t n);
+int vsnprintf_soloader(char *s, size_t n, const char *fmt, va_list ap);
+int vsprintf_soloader(char *s, const char *fmt, va_list ap);
+int snprintf_soloader(char *s, size_t n, const char *fmt, ...);
+int sprintf_soloader(char *s, const char *fmt, ...);
 
 #ifdef __cplusplus
 };

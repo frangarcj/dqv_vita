@@ -59,6 +59,11 @@ if (DQV_TRACE_LINK)
 endif()
 
 # Debug: log every call of a stubbed/unimplemented import (otherwise: once per symbol).
+option(DQV_TRACE_IO "Debug: log every fread/fseek on game FILEs" OFF)
+if (DQV_TRACE_IO)
+  add_definitions(-DDQV_TRACE_IO)
+endif()
+
 option(DQV_TRACE_STUBS "Debug: log every call to stubbed imports" OFF)
 if (DQV_TRACE_STUBS)
   add_definitions(-DDQV_TRACE_STUBS)
@@ -107,6 +112,7 @@ set(SOURCES
     source/reimpl/cxa.c
     source/reimpl/egl.c
     source/reimpl/errno.c
+    source/reimpl/fmt.c
     source/reimpl/gl_stubs.c
     source/reimpl/io.c
     source/reimpl/log.c

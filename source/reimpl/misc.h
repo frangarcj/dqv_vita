@@ -44,6 +44,7 @@ void __cxa_pure_virtual_soloader(void);
 void *ANativeWindow_fromSurface_soloader(void *env, void *surface);
 void ANativeWindow_acquire_soloader(void *window);
 void ANativeWindow_release_soloader(void *window);
+void *ANativeActivity_getInputQueue_soloader(void);
 
 #ifdef __cplusplus
 };

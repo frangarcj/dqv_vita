@@ -29,6 +29,25 @@ extern "C" {
 #define L_OUTER_DEADZONE 0.99f
 #define R_OUTER_DEADZONE 0.99f
 
+/* Touch -> game surface mapping. The port may override these (strong definitions): the surface
+ * can be smaller than the 960x544 screen and centred in it (DQV: 306x544 portrait). A touch is
+ * translated by -x_off/-y_off and clamped to [0,w-1]x[0,h-1]. */
+extern "C" {
+    int AInput_touch_x_off __attribute__((weak)) = 0;
+    int AInput_touch_y_off __attribute__((weak)) = 0;
+    int AInput_touch_w __attribute__((weak)) = 960;
+    int AInput_touch_h __attribute__((weak)) = 544;
+}
+
+static inline float map_touch_x(float x) {
+    x -= AInput_touch_x_off;
+    return x < 0.f ? 0.f : (x > AInput_touch_w - 1 ? (float)(AInput_touch_w - 1) : x);
+}
+static inline float map_touch_y(float y) {
+    y -= AInput_touch_y_off;
+    return y < 0.f ? 0.f : (y > AInput_touch_h - 1 ? (float)(AInput_touch_h - 1) : y);
+}
+
 #define TOUCHPAD_X_RADIUS 98
 #define TOUCHPAD_Y_RADIUS 98
 
@@ -134,8 +153,8 @@ void pollTouch() {
                 }
             }
 
-            float x = ((float)touch.report[i].x * 960.f / 1920.0f);
-            float y = ((float)touch.report[i].y * 544.f / 1088.0f);
+            float x = map_touch_x((float)touch.report[i].x * 960.f / 1920.0f);
+            float y = map_touch_y((float)touch.report[i].y * 544.f / 1088.0f);
 
             if (touch.report[i].id > curr_max_id)
                 curr_max_id = touch.report[i].id;
@@ -197,8 +216,8 @@ void pollTouch() {
             }
 
             if (finger_up == 1) {
-                float x = ((float)touch_old.report[i].x * 960.f / 1920.0f);
-                float y = ((float)touch_old.report[i].y * 544.f / 1088.0f);
+                float x = map_touch_x((float)touch_old.report[i].x * 960.f / 1920.0f);
+                float y = map_touch_y((float)touch_old.report[i].y * 544.f / 1088.0f);
                 finger_id = touch_old.report[i].id - id_start;
 
                 int idx = getIdxById(&ev, finger_id);

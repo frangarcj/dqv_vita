@@ -87,6 +87,18 @@ EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface surface);
 EGLBoolean eglBindAPI(EGLenum api);
 void *eglGetProcAddress(const char *procname);
 
+/* viewport/scissor shifted into the centred game rectangle while FBO 0 is bound (egl.c) */
+void glBindFramebuffer_soloader(GLenum target, GLuint fbo);
+const GLubyte *glGetString_soloader(GLenum name);
+void glGetIntegerv_soloader(GLenum pname, GLint *params);
+void glGetShaderiv_soloader(GLuint shader, GLenum pname, GLint *params);
+void glGetProgramiv_soloader(GLuint prog, GLenum pname, GLint *params);
+void glLinkProgram_soloader(GLuint prog);
+void glGetActiveUniform_soloader(GLuint, GLuint, GLsizei, GLsizei *, GLint *, GLenum *, GLchar *);
+void glGetActiveAttrib_soloader(GLuint, GLuint, GLsizei, GLsizei *, GLint *, GLenum *, GLchar *);
+void glViewport_soloader(GLint x, GLint y, GLsizei w, GLsizei h);
+void glScissor_soloader(GLint x, GLint y, GLsizei w, GLsizei h);
+
 #define EGL_CONFIG_ID                     0x3028
 #define EGL_HEIGHT                        0x3056
 #define EGL_WIDTH                         0x3057

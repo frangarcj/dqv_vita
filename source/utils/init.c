@@ -17,6 +17,7 @@
 
 #include "config.h"
 #include "loader.h"
+#include "java.h"
 
 #include <string.h>
 
@@ -51,6 +52,7 @@ void soloader_init_all() {
     sceIoMkdir(DATA_PATH, 0777);
     sceIoMkdir(LIB_PATH, 0777);
     sceIoMkdir(ROOT_PATH, 0777);
+    file_mkpath(ROOT_PATH "/data/data", 0777);     // parents of /data/data/<pkg> that Unity stat()s
     sceIoMkdir(FILES_PATH, 0777);
     sceIoMkdir(CACHE_PATH, 0777);
 
@@ -64,6 +66,7 @@ void soloader_init_all() {
     }
 
     jni_init();
+    dqv_java_init();
     l_success("FalsoJNI initialized.");
 
     // Phase 3: static constructors (module order, see loader.c)

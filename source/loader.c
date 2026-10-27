@@ -45,6 +45,7 @@ game_module g_modules[N_GAME_MODULES] = {
 static const char *const prefer_table[] = {
     "__gnu_Unwind_Find_exidx",   /* dq5core exports a bionic-style copy; ours understands all modules */
     "dl_unwind_find_exidx",
+    "_Z29ANativeActivity_getInputQueuev",   /* libmain returns NULL without ANativeActivity_onCreate; ours = FalsoNDK AInputQueue */
     NULL
 };
 
@@ -171,6 +172,28 @@ static void link_module(game_module *g) {
 
 /* ------------------------------------------------------------------------------------------ */
 
+/* /proc/self/maps for Mono ("Mono requires /proc to be mounted" -> exit(1) if access() fails) and for
+ * Boehm GC's dynamic-library scan: one r-xp and rw-p line per loaded module (the data segments are what
+ * the GC wants as roots). io_map_path maps /proc/self/maps to MAPS_PATH. Rewritten on every boot. */
+static void write_proc_maps(void) {
+    SceUID fd = sceIoOpen(MAPS_PATH, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
+    if (fd < 0) { l_warn("cannot write %s (0x%08x)", MAPS_PATH, fd); return; }
+    char line[256];
+    for (int i = 0; i < N_GAME_MODULES; i++) {
+        const game_module *g = &g_modules[i];
+        if (!g->loaded) continue;
+        int n = snprintf(line, sizeof(line), "%08x-%08x r-xp 00000000 00:00 0          /system/lib/%s\n",
+                         (unsigned)g->mod.text_base, (unsigned)(g->mod.text_base + g->mod.text_size), g->file);
+        sceIoWrite(fd, line, n);
+        for (int d = 0; d < g->mod.n_data; d++) {
+            n = snprintf(line, sizeof(line), "%08x-%08x rw-p 00000000 00:00 0          /system/lib/%s\n",
+                         (unsigned)g->mod.data_base[d], (unsigned)(g->mod.data_base[d] + g->mod.data_size[d]), g->file);
+            sceIoWrite(fd, line, n);
+        }
+    }
+    sceIoClose(fd);
+}
+
 int loader_load_all(void) {
     uintptr_t next = MODULES_BASE_ADDR;
 
@@ -190,6 +213,8 @@ int loader_load_all(void) {
     for (int i = 0; i < N_GAME_MODULES; i++)
         if (g_modules[i].loaded) link_module(&g_modules[i]);
     l_success("all imports linked");
+
+    write_proc_maps();
 
     so_patch();
     l_success("modules patched");

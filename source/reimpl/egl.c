@@ -9,6 +9,7 @@
 
 #include "utils/glutil.h"
 #include "utils/logger.h"
+#include "config.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -58,10 +59,10 @@ EGLBoolean eglQuerySurface(EGLDisplay dpy, EGLSurface eglSurface,
             *value = 0;
             break;
         case EGL_WIDTH:
-            *value = 960;
+            *value = DQV_SCREEN_W;
             break;
         case EGL_HEIGHT:
-            *value = 544;
+            *value = DQV_SCREEN_H;
             break;
         case EGL_TEXTURE_FORMAT:
             *value = EGL_TEXTURE_RGBA;
@@ -89,7 +90,7 @@ EGLBoolean eglQuerySurface(EGLDisplay dpy, EGLSurface eglSurface,
             break;
         case EGL_PIXEL_ASPECT_RATIO:
             // Please don't ask why * EGL_DISPLAY_SCALING, the document says it
-            *value = 960 / 544 * EGL_DISPLAY_SCALING;
+            *value = EGL_DISPLAY_SCALING; /* square pixels */
             break;
         case EGL_RENDER_BUFFER:
             *value = EGL_BACK_BUFFER;
@@ -274,6 +275,14 @@ EGLBoolean eglChooseConfig(EGLDisplay dpy, const EGLint *attrib_list,
 EGLContext eglCreateContext(EGLDisplay dpy, EGLConfig config,
                             EGLContext share_context,
                             const EGLint *attrib_list) {
+    /* Unity 4.7 first asks for an ES 3.0 context (EGL_CONTEXT_CLIENT_VERSION 3) and then emits
+     * "#version 300 es" shaders, which vitaGL's GLSL front end cannot take. Refuse it: Unity falls
+     * back to ES 2.0 (it retries with version 2). */
+    int ver = 1;
+    for (const EGLint *a = attrib_list; a && *a != EGL_NONE; a += 2)
+        if (a[0] == EGL_CONTEXT_CLIENT_VERSION) ver = a[1];
+    l_debug("eglCreateContext(client version %d)", ver);
+    if (ver >= 3) return EGL_NO_CONTEXT;
     // Just something that is a valid pointer which can be freed later
     return strdup("ctx");
 }
@@ -372,4 +381,100 @@ void *eglGetProcAddress(const char *procname) {
     uintptr_t a = dynlib_lookup(procname);
     l_debug("eglGetProcAddress(%s): %p", procname, (void *)a);
     return (void *)a;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Centred DQV_SCREEN_W x DQV_SCREEN_H rectangle inside the 960x544 display                    */
+/*                                                                                             */
+/* The window the game sees (eglQuerySurface, ANativeWindow, nativeResize) is 306x544, but vitaGL's  */
+/* default framebuffer is the whole 960x544 screen. While the default framebuffer (FBO 0) is   */
+/* bound we shift glViewport/glScissor by the rectangle's origin; render-to-texture FBOs are   */
+/* untouched. Everything outside the rectangle keeps the black the display was cleared to.     */
+/* glReadPixels/glCopyTex* on the default framebuffer are NOT shifted (TODO(runtime) if used). */
+/* ------------------------------------------------------------------------------------------ */
+static GLuint g_bound_fbo;
+
+void glBindFramebuffer_soloader(GLenum target, GLuint fbo) {
+    g_bound_fbo = fbo;
+    glBindFramebuffer(target, fbo);
+}
+
+void glViewport_soloader(GLint x, GLint y, GLsizei w, GLsizei h) {
+    if (g_bound_fbo == 0) { x += DQV_SCREEN_X0; y += DQV_SCREEN_Y0; }
+    glViewport(x, y, w, h);
+}
+
+void glScissor_soloader(GLint x, GLint y, GLsizei w, GLsizei h) {
+    if (g_bound_fbo == 0) { x += DQV_SCREEN_X0; y += DQV_SCREEN_Y0; }
+    glScissor(x, y, w, h);
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* glGetString: hide extensions Unity would use and vitaGL cannot honour                       */
+/*                                                                                             */
+/* vitaGL advertises GL_(OES|ARB)_get_program_binary but glGetProgramiv(GL_PROGRAM_BINARY_LENGTH_OES) */
+/* leaves its output untouched, so Unity (UnityShaderCache/<hash> save path) allocates an   */
+/* uninitialised, random 3.x GB buffer ("Could not allocate memory ... MemoryLabel: Shader"). */
+/* ------------------------------------------------------------------------------------------ */
+const GLubyte *glGetString_soloader(GLenum name) {
+    static char ext[4096];
+    const GLubyte *orig = glGetString(name);
+    if (name != GL_EXTENSIONS || !orig) return orig;
+    if (ext[0]) return (const GLubyte *)ext;
+    size_t o = 0;
+    const char *p = (const char *)orig;
+    while (*p) {
+        const char *e = strchr(p, ' ');
+        size_t l = e ? (size_t)(e - p) : strlen(p);
+        char tok[128];
+        if (l && l < sizeof(tok)) {
+            memcpy(tok, p, l); tok[l] = 0;
+            if (!strstr(tok, "program_binary") && o + l + 2 < sizeof(ext)) {
+                memcpy(ext + o, tok, l); o += l; ext[o++] = ' ';
+            }
+        }
+        p += l;
+        while (*p == ' ') p++;
+    }
+    ext[o] = 0;
+    return (const GLubyte *)ext;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* glGet* tracing: vitaGL leaves `params` untouched for pnames it does not know (and only sets a */
+/* GL error); the caller then uses stack garbage. Pre-set the first output to 0 and log.         */
+/* ------------------------------------------------------------------------------------------ */
+void glGetIntegerv_soloader(GLenum pname, GLint *params) {
+    if (params) *params = 0;
+    glGetIntegerv(pname, params);
+    l_debug("glGetIntegerv(0x%x) -> %d", pname, params ? *params : 0);
+}
+void glGetShaderiv_soloader(GLuint shader, GLenum pname, GLint *params) {
+    if (params) *params = 0;
+    glGetShaderiv(shader, pname, params);
+    l_debug("glGetShaderiv(%u, 0x%x) -> %d", shader, pname, params ? *params : 0);
+}
+void glGetProgramiv_soloader(GLuint prog, GLenum pname, GLint *params) {
+    if (params) *params = 0;
+    glGetProgramiv(prog, pname, params);
+    l_debug("glGetProgramiv(%u, 0x%x) -> %d", prog, pname, params ? *params : 0);
+}
+void glLinkProgram_soloader(GLuint prog) {
+    l_debug("glLinkProgram(%u)", prog);
+    glLinkProgram(prog);
+}
+
+void glGetActiveUniform_soloader(GLuint prog, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name) {
+    GLsizei l0 = -1; GLint s0 = -1; GLenum t0 = 0;
+    if (!length) length = &l0;
+    glGetActiveUniform(prog, index, bufSize, length, size ? size : &s0, type ? type : &t0, name);
+    l_debug("glGetActiveUniform(%u, %u, buf=%d) -> len=%d size=%d type=0x%x name=%s", prog, index, bufSize,
+            (int)*length, size ? (int)*size : -1, type ? (unsigned)*type : 0, name);
+}
+void glGetActiveAttrib_soloader(GLuint prog, GLuint index, GLsizei bufSize, GLsizei *length, GLint *size, GLenum *type, GLchar *name) {
+    GLsizei l0 = -1; GLint s0 = -1; GLenum t0 = 0;
+    if (!length) length = &l0;
+    glGetActiveAttrib(prog, index, bufSize, length, size ? size : &s0, type ? type : &t0, name);
+    l_debug("glGetActiveAttrib(%u, %u, buf=%d) -> len=%d size=%d type=0x%x name=%s", prog, index, bufSize,
+            (int)*length, size ? (int)*size : -1, type ? (unsigned)*type : 0, name);
 }

@@ -99,6 +99,7 @@ void glShaderSource_soloader(GLuint shader, GLsizei count,
     }
     str[total_length] = '\0';
 
+    l_debug("glShaderSource(shader=%u, %u bytes): %.80s", shader, (unsigned)total_length, str);
     load_shader(shader, str, total_length);
 
     free(str);
@@ -110,6 +111,7 @@ void glCompileShader_soloader(GLuint shader) {
 #endif
 
 #ifndef USE_GXP_SHADERS
+    l_debug("glCompileShader(%u) skip=%d", shader, skip_next_compile);
     if (!skip_next_compile) {
         glCompileShader(shader);
 #ifdef DUMP_COMPILED_SHADERS

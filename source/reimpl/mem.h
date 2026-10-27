@@ -29,6 +29,10 @@ void *mmap_soloader(void *addr, size_t length, int prot, int flags, int fd, off_
 int munmap_soloader(void *addr, size_t length);
 int mprotect_soloader(void *addr, size_t len, int prot);
 void *mremap_soloader(void *old, size_t old_size, size_t new_size, int flags, ...);
+void *malloc_soloader(size_t size);
+void *memalign_soloader(size_t align, size_t size);
+void *calloc_soloader(size_t n, size_t size);
+void *realloc_soloader(void *p, size_t size);
 int madvise_soloader(void *addr, size_t len, int advice);
 
 #ifdef __cplusplus

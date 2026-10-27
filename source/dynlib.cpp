@@ -83,6 +83,10 @@ extern const char *BIONIC_ctype_;
 extern const short *BIONIC_tolower_tab_;
 extern const short *BIONIC_toupper_tab_;
 AAssetManager *AAssetManager_fromJava(void *env, void *assetManager);
+int inflate_soloader(z_streamp strm, int flush);
+int64_t AAsset_seek64(AAsset *asset, int64_t offset, int whence);
+int64_t AAsset_getLength64(AAsset *asset);
+int64_t AAsset_getRemainingLength64(AAsset *asset);
 void glCompressedTexSubImage2D_stub(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLsizei, const void *);
 }
 

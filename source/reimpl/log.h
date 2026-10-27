@@ -86,6 +86,9 @@ int __android_log_vprint(int prio, const char *tag, const char *fmt, va_list ap)
 void __android_log_assert(const char* cond, const char* tag, const char* fmt, ...)
 __attribute__((__noreturn__)) __attribute__((__format__(printf, 3, 4)));
 
+/* Debug: print module+offset of return-address-looking words on the current stack (log.c). */
+void log_stack_scan(void);
+
 #ifdef __cplusplus
 };
 #endif
