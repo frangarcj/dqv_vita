@@ -40,6 +40,7 @@ public:
   virtual void SetItemParam(short id, short no, int data);
   virtual void SetItemParam(short id, short no, std::string str);
 
+  void DebugFill();                                  // dev aid (UiSelfTest tour): show every visibility-code part and put sample text in every text item
   void Close() override;
   void SetVisible(bool bShow) override;
   void OnGUI() override {}
@@ -47,6 +48,7 @@ public:
   void Update(int pushState, Ray& ray) override;
 
 protected:
+  std::vector<short> m_visCodes;                     // item codes registered through SetTableForCode(id, partsNo) (pure visibility toggles)
   std::map<short, FUNC_SetCode> m_codeControl;
   std::map<int, MenuParts::IBasePtr> m_partsControl;
 private:

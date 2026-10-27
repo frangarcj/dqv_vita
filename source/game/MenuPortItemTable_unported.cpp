@@ -11,8 +11,3 @@
     return new MenuPortItem(port, type);                                                                       \
   }
 
-UNPORTED(Make_NetworkRoot)
-UNPORTED(Make_NetworkPLST)
-UNPORTED(Make_NetworkCODE)
-UNPORTED(Make_NetworkITEM)
-UNPORTED(Make_License)     // LicenseNobu scroll bar + LicensePolicy: needs the TouchPad pad/ray API

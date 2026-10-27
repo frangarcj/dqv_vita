@@ -181,11 +181,11 @@ public:
   static MenuPortItem* Make_ViewVolumeDecision(short port, short type);
   static MenuPortItem* Make_TitleTouch(short port, short type);
   static MenuPortItem* Make_PortalButton(short port, short type);
-  static MenuPortItem* Make_NetworkRoot(short port, short type);   // [unported]
-  static MenuPortItem* Make_NetworkPLST(short port, short type);   // [unported]
-  static MenuPortItem* Make_NetworkCODE(short port, short type);   // [unported]
-  static MenuPortItem* Make_NetworkITEM(short port, short type);   // [unported]
-  static MenuPortItem* Make_License(short port, short type);   // [unported]
+  static MenuPortItem* Make_NetworkRoot(short port, short type);
+  static MenuPortItem* Make_NetworkPLST(short port, short type);
+  static MenuPortItem* Make_NetworkCODE(short port, short type);
+  static MenuPortItem* Make_NetworkITEM(short port, short type);
+  static MenuPortItem* Make_License(short port, short type);
   static MenuPortItem* Make_MonG_Root(short port, short type);
   static MenuPortItem* Make_MonG_Button(short port, short type);
   static MenuPortItem* Make_MonsG_Name(short port, short type);

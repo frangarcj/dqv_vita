@@ -28,6 +28,7 @@ short MenuPortItem::AddParts(MenuParts* parts, bool bForceButton) {
 }
 
 void MenuPortItem::SetTableForCode(short id, short partsNo) {
+  m_visCodes.push_back(id);
   m_codeControl[id] = [this, partsNo](short code) { m_partsList[partsNo]->gameObject->SetActiveRecursively(code != 0); };
 }
 void MenuPortItem::SetTableForCode(short id, FUNC_SetCode func) { m_codeControl[id] = func; }
@@ -141,4 +142,10 @@ void MenuPortItem::Update(int pushState, Ray& ray) {
     }
   }
   m_enableInput = false;
+}
+
+void MenuPortItem::DebugFill() {
+  for (short id : m_visCodes) SetItemCode(id, 1);
+  for (auto& kv : m_partsControl)
+    if (dynamic_cast<MenuParts::IText*>(kv.second.get())) kv.second->Change(std::string("Sample 123"));
 }
