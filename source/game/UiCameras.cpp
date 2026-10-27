@@ -4,6 +4,9 @@
 #include <algorithm>
 #include "game/Layout.hpp"
 #include "game/MenuMessage.hpp"
+#include "game/MenuPortItem.hpp"
+#include "game/MenuPortItemTable.hpp"
+#include "game/MenuPortSystem.hpp"
 #include "game/TouchPad.hpp"
 #include "platform/cfg.hpp"
 
@@ -66,6 +69,16 @@ void Update() {
     int want = s_bootPorts > 0 ? kBootLayer : (g_dialogue ? kDialogueLayer : 8);
     if (want == kBootLayer) Boot();
     if (MenuMessage::m_window->gameObject->layer != want) Retag(MenuMessage::m_window->transform(), want);
+  }
+  {   // the Yes/No box is a singleton port opened once at start-up: its camera must follow the phase too (boot = centre panel, game = bottom-centre dialogue)
+    int want = BootEnabled() && s_bootPorts > 0 ? kBootLayer : (g_dialogue ? kDialogueLayer : 8);
+    if (MenuPortItemTable::s_yesNoPort > 0 && MenuPortItemTable::s_yesNoPort < 32)
+      if (MenuPortItem* yn = dynamic_cast<MenuPortItem*>(MenuPortSystem::s_ports[MenuPortItemTable::s_yesNoPort]))
+        if (yn->m_uiLayer != want && (BootEnabled() || g_dialogue)) {
+          if (want == kBootLayer) Boot();
+          for (MenuParts* parts : yn->m_partsList) RetagFrom(parts->transform(), yn->m_uiLayer, want);
+          yn->m_uiLayer = want;
+        }
   }
   if (!g_dialogue) return;
   // zoom about the bottom edge: half-height 300/s, centre z = -300 + 300/s; x: eased slide to the centre of the world area while a panel menu is open
