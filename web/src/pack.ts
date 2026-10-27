@@ -1,9 +1,17 @@
-// Pack writer: lay the blobs out sorted by Resources path, dedupe by SHA-1 and write index.bin (port of write_pack in dqv_convert.py).
+// Pack layout (port of write_pack in dqv_convert.py): blobs sorted by Resources path, deduped by SHA-1, 16-byte aligned.
+// Only sizes/hashes are needed to compute every offset and index.bin, so the .pak files themselves can then be streamed blob by blob.
 import * as B from "./blob";
 import type { Registry } from "./registry";
 import { cmpBytes, concat, encodeUtf8Replace } from "./util";
 
-export interface PackObj { kind: number; name: string; aux: number; blob: Uint8Array | null; sha1: string; }
+/** What a conversion result contributes to the layout. `blob` is only kept for the small paks; textures are re-converted when written. */
+export interface PackObj { kind: number; name: string; aux: number; size: number; sha1: string; blob: Uint8Array | null; }
+export interface Placement { gid: number; off: number; size: number; }
+export interface PackLayout {
+  index: Uint8Array;               // index.bin
+  sizes: number[];                 // size of meta.pak, mesh.pak, tex.pak, blob.pak
+  placements: Placement[][];       // per data file, in file order (blobs that are duplicates of an earlier one are not listed)
+}
 
 class StrPool {
   parts: Uint8Array[] = [new Uint8Array(1)];
@@ -22,10 +30,7 @@ class StrPool {
   bytes() { return concat(this.parts); }
 }
 
-export interface PackFiles { "index.bin": Uint8Array; "meta.pak": Uint8Array; "mesh.pak": Uint8Array; "tex.pak": Uint8Array; "blob.pak": Uint8Array; }
-
-/** `results` blobs are released (set to null) as they are copied, to keep the peak memory near one copy of the pack. */
-export function writePack(reg: Registry, results: Map<number, PackObj>, container: [string, string, number][]): PackFiles {
+export function layoutPack(reg: Registry, results: Map<number, PackObj>, container: [string, string, number][]): PackLayout {
   const n = reg.kind.length - 1;
   const resEntries: [Uint8Array, string, number][] = [];       // (path bytes, path, gid)
   const addRes = (key: string, g: number) => resEntries.push([encodeUtf8Replace(key), key, g]);
@@ -36,11 +41,10 @@ export function writePack(reg: Registry, results: Map<number, PackObj>, containe
   resEntries.forEach((e, i) => { if (!firstPos.has(e[2])) firstPos.set(e[2], i); });
   const order = [...results.keys()].sort((a, b) => ((firstPos.get(a) ?? 1 << 30) - (firstPos.get(b) ?? 1 << 30)) || a - b);
 
-  // pass 1: offsets
   const sizes = [0, 0, 0, 0];
   const seen = new Map<string, number>();
   const ent = new Map<number, [number, number, number, number, string, number]>();   // gid -> kind, df, off, size, name, aux
-  const place: { df: number; off: number; g: number }[] = [];
+  const placements: Placement[][] = [[], [], [], []];
   for (const g of order) {
     const r = results.get(g)!;
     const df = B.KIND_DF[r.kind];
@@ -49,16 +53,12 @@ export function writePack(reg: Registry, results: Map<number, PackObj>, containe
     if (off === undefined) {
       sizes[df] += (16 - sizes[df] % 16) % 16;
       off = sizes[df];
-      place.push({ df, off, g });
-      sizes[df] += r.blob!.length;
+      placements[df].push({ gid: g, off, size: r.size });
+      sizes[df] += r.size;
       seen.set(key, off);
-    }
-    ent.set(g, [r.kind, df, off, r.blob!.length, r.name, r.aux]);
+    } else r.blob = null;                                        // duplicate: never written
+    ent.set(g, [r.kind, df, off, r.size, r.name, r.aux]);
   }
-  // pass 2: copy
-  const paks = sizes.map(s => new Uint8Array(s));
-  for (const p of place) paks[p.df].set(results.get(p.g)!.blob!, p.off);
-  for (const r of results.values()) r.blob = null;
 
   const sp = new StrPool();
   const objs = new Uint8Array(24 * (n + 1)), odv = new DataView(objs.buffer);
@@ -76,5 +76,5 @@ export function writePack(reg: Registry, results: Map<number, PackObj>, containe
   hdr.set([0x44, 0x51, 0x56, 0x50]);                                                       // "DQVP"
   [1, n + 1, resEntries.length, objsOff, resOff, strOff, strs.length, B.DF_NAMES.length, 0].forEach((v, i) => hv.setUint32(4 + 4 * i, v, true));
   for (let i = 0; i < 4; i++) { hv.setUint32(64 + 8 * i, dfn[i], true); hv.setUint32(68 + 8 * i, sizes[i], true); }
-  return { "index.bin": concat([hdr, objs, resb, strs]), "meta.pak": paks[0], "mesh.pak": paks[1], "tex.pak": paks[2], "blob.pak": paks[3] };
+  return { index: concat([hdr, objs, resb, strs]), sizes, placements };
 }

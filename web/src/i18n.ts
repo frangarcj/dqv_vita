@@ -61,7 +61,7 @@ const en: Dict = {
   support_title: "Browser support",
   support_dir: "This browser can write straight into a folder.",
   support_nodir: "This browser cannot write into a folder (only Chrome/Edge can); the result is a ZIP download.",
-  support_mem: "The conversion needs roughly 1.5 GB of free memory.",
+  support_mem: "The conversion streams its output and needs well under 1 GB of free memory on top of the browser.",
   open_source: "Source and documentation",
   lang_ui: "Language",
 };
@@ -125,7 +125,7 @@ const es: Dict = {
   support_title: "Compatibilidad del navegador",
   support_dir: "Este navegador puede escribir directamente en una carpeta.",
   support_nodir: "Este navegador no puede escribir en una carpeta (solo Chrome/Edge); el resultado es una descarga ZIP.",
-  support_mem: "La conversión necesita aproximadamente 1,5 GB de memoria libre.",
+  support_mem: "La conversión escribe su salida en streaming y necesita bastante menos de 1 GB de memoria libre además del navegador.",
   open_source: "Código y documentación",
   lang_ui: "Idioma",
 };

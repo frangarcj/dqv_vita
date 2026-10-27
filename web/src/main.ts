@@ -1,7 +1,7 @@
 // The page: pick APK + OBB, options, output, convert (all in this browser tab).
 import { Pool, type WorkerLike } from "./pool";
 import { convertAll, InputError, KNOWN_MD5, PACK_SHA256, type Phase, type Progress, type Report } from "./pipeline";
-import { DirSink, ZipSink, type Sink } from "./sinks";
+import { DirSink, ZipSink, BlobZipOut, FileZipOut, type Sink } from "./sinks";
 import { apply, setUiLang, uiLang, t } from "./i18n";
 
 declare const __WORKER_SRC__: string;
@@ -16,7 +16,13 @@ function spawn(url: string): WorkerLike {
 }
 let workerUrl: string | null = null;
 const query = new URLSearchParams(location.search);
-function newPool(n = +(query.get("workers") ?? 0) || Math.max(2, Math.min(8, navigator.hardwareConcurrency || 4))) {
+/** Each worker holds one inflated Unity file plus its converted blobs (tens of MB); few workers are almost as fast as many. */
+export function defaultWorkers(): number {
+  const hw = navigator.hardwareConcurrency || 4, mem = (navigator as any).deviceMemory as number | undefined;   // deviceMemory: Chrome only, GB (capped at 8)
+  const byMem = mem === undefined ? 3 : mem <= 2 ? 1 : mem <= 4 ? 2 : 3;
+  return Math.max(1, Math.min(byMem, hw - 1));
+}
+function newPool(n = +(query.get("workers") ?? 0) || defaultWorkers()) {
   workerUrl ??= URL.createObjectURL(new Blob([__WORKER_SRC__], { type: "text/javascript" }));
   const url = workerUrl;
   return new Pool(n, () => spawn(url));
@@ -87,7 +93,7 @@ function update() {
 
 // ------------------------------------------------------------------ progress
 const PHASES: Phase[] = ["check", "extract", "enumerate", "convert", "pack", "write"];
-const WEIGHT: Record<Phase, number> = { check: 8, extract: 2, enumerate: 18, convert: 50, pack: 10, write: 12, obb: 0 };
+const WEIGHT: Record<Phase, number> = { check: 8, extract: 2, enumerate: 15, convert: 30, pack: 3, write: 42, obb: 0 };
 const frac: Record<string, number> = {};
 let started = 0, timer = 0;
 
@@ -158,19 +164,27 @@ async function run() {
   if (!globalThis.crypto?.subtle) { clearResult(); showError(t("err_insecure")); return; }
   running = true; finished = false; clearResult(); update();
   const mode = outMode();
-  let sink: Sink, zip: ZipSink | null = null;
+  let sink: Sink, blobOut: BlobZipOut | null = null;
   const pool = newPool();
   try {
     if (mode === "dir") sink = new DirSink(dirHandle!);
-    else sink = zip = new ZipSink("dqv/");
+    else {
+      let out: BlobZipOut | FileZipOut;
+      const pickSave = (window as any).showSaveFilePicker;
+      if (pickSave && !query.has("blobzip")) {      // Chrome/Edge: stream the zip straight to disk, nothing is accumulated in memory
+        const fh = await pickSave.call(window, { suggestedName: "dqv.zip", types: [{ description: "ZIP", accept: { "application/zip": [".zip"] } }] });
+        out = new FileZipOut(await fh.createWritable());
+      } else out = blobOut = new BlobZipOut();
+      sink = new ZipSink(out, "dqv/");
+    }
     for (const k of Object.keys(frac)) delete frac[k];
     buildPhases(); $("progress").hidden = false;
     started = performance.now();
     timer = window.setInterval(() => { $("elapsed").textContent = t("elapsed", { s: fmtTime((performance.now() - started) / 1000) }); }, 500);
     const rep = await convertAll({ apk: files.apk, obb: files.obb }, { lang: $<HTMLSelectElement>("lang").value, layout: $<HTMLSelectElement>("layout").value }, sink, pool, onProgress);
-    if (zip) {
+    if (blobOut) {
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(zip.result!); a.download = "dqv.zip";
+      a.href = URL.createObjectURL(blobOut.result!); a.download = "dqv.zip";
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
     }
@@ -186,7 +200,7 @@ async function run() {
 }
 
 // ------------------------------------------------------------------ init
-if (query.has("test")) (window as any).__dqv = { DirSink, ZipSink, convertAll, newPool };      // hook for the headless browser smoke test
+if (query.has("test")) (window as any).__dqv = { DirSink, ZipSink, BlobZipOut, FileZipOut, convertAll, newPool, defaultWorkers };      // hook for the headless browser smoke test
 $("go").onclick = run;
 $<HTMLSelectElement>("ui-lang").value = uiLang();
 $<HTMLSelectElement>("ui-lang").onchange = e => { setUiLang((e.target as HTMLSelectElement).value); setupOutput(); update(); };

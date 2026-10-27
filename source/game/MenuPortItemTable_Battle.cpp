@@ -248,7 +248,7 @@ MenuPortItem* MenuPortItemTable::Make_MonsterName(short port, short type) {
 		// (y 468 px, the middle ones of 3+ groups staggered 36 px lower) instead of the portrait band rows; the original overlap logic is kept
 		const bool wide = Layout::Wide();
 		const float ppu = 544.f / 600.f, W = (float)Layout::SurfaceW();
-		const float limLo = wide ? (8.f - W * 0.5f) / ppu + 71.f : -142.f, limHi = wide ? ((W - (float)Layout::UiW() - 8.f) - W * 0.5f) / ppu - 71.f : 142.f;
+		const float limLo = wide ? (8.f - W * 0.5f) / ppu + 80.f : -142.f, limHi = wide ? ((W - (float)Layout::UiW() - 8.f) - W * 0.5f) / ppu - 80.f : 142.f;
 		const float rowZ = wide ? (272.f - 468.f) / ppu : 0.f, stagger = wide ? -36.f / ppu : 58.f;
 		if (wide) num = rowZ;
 		for (int j = 0; j < code; j++)
@@ -266,64 +266,104 @@ MenuPortItem* MenuPortItemTable::Make_MonsterName(short port, short type) {
 			monsterNamePlate->m_name.center = center;
 			array[j] = monsterNamePlate;
 		}
-		if (code > 2)
+		if (wide)
 		{
-			std::sort(array.begin(), array.end(), [](MonsterNamePlate* a, MonsterNamePlate* b) { return a->m_name.center.x < b->m_name.center.x; });
-			int num2 = 1;
-			for (int num3 = code - 1; num2 < num3; num2++)
-			{
-				Vector3 center2 = array[num2]->m_name.center;
-				center2.z += stagger;
-				array[num2]->m_name.center = center2;
-			}
-		}
-		if (code > 1)
-		{
-			for (int num4 = 0; num4 < code; num4++)
-			{
-				for (int num5 = 0; num5 < code; num5++)
+			// landscape: ONE row, each plate centred on its group's projected centre; neighbours are pushed apart by the minimum needed (drawn plate width 142 + borders = 160, + 6 units),
+			// kept inside the world area; only if they cannot fit on one row the odd ones drop to a second row
+			std::vector<MonsterNamePlate*> byX(array.begin(), array.end());
+			std::sort(byX.begin(), byX.end(), [](MonsterNamePlate* a, MonsterNamePlate* b) { return a->m_center.x < b->m_center.x; });
+			const float sep = 166.f;
+			auto relax = [&](std::vector<MonsterNamePlate*>& v) {
+				for (int it = 0; it < 60; it++)
 				{
-					if (num4 != num5 && array[num4]->m_name.center.z == array[num5]->m_name.center.z && BoundsIntersects(array[num4]->m_name, array[num5]->m_name))
+					bool moved = false;
+					for (size_t k = 0; k + 1 < v.size(); k++)
 					{
-						Vector3 center3 = array[num4]->m_name.center;
-						Vector3 center4 = array[num5]->m_name.center;
-						num = (center3.x + center4.x) * 0.5f;
-						if (center3.x < center4.x)
+						float d = v[k + 1]->m_name.center.x - v[k]->m_name.center.x;
+						if (d < sep - 0.01f)
 						{
-							center3.x = num - 83.f;
-							center4.x = num + 83.f;
-							if (center3.x < limLo)
-							{
-								center3.x = limLo;
-								center4.x = center3.x + 166.f;
-							}
-							else if (center4.x > limHi)
-							{
-								center4.x = limHi;
-								center3.x = center4.x - 166.f;
-							}
+							float push = (sep - d) * 0.5f;
+							v[k]->m_name.center.x -= push; v[k + 1]->m_name.center.x += push; moved = true;
 						}
-						else
+					}
+					for (MonsterNamePlate* p : v) p->m_name.center.x = std::min(limHi, std::max(limLo, p->m_name.center.x));
+					if (!moved) break;
+				}
+			};
+			for (MonsterNamePlate* p : byX) p->m_name.center = Vector3(std::min(limHi, std::max(limLo, p->m_center.x)), 0.f, rowZ);
+			relax(byX);
+			bool fit = true;
+			for (size_t k = 0; k + 1 < byX.size(); k++) if (byX[k + 1]->m_name.center.x - byX[k]->m_name.center.x < sep - 0.5f) fit = false;
+			if (!fit)
+			{
+				std::vector<MonsterNamePlate*> rowA, rowB;
+				for (size_t k = 0; k < byX.size(); k++) { byX[k]->m_name.center = Vector3(std::min(limHi, std::max(limLo, byX[k]->m_center.x)), 0.f, (k & 1) ? rowZ - 40.f / ppu : rowZ); ((k & 1) ? rowB : rowA).push_back(byX[k]); }
+				relax(rowA); relax(rowB);
+			}
+			for (MonsterNamePlate* p : byX)
+				l_info("MonsterName plate %d: group centre %d px -> plate centre %d px (row %s)", p->m_id, (int)(W * 0.5f + p->m_center.x * ppu), (int)(W * 0.5f + p->m_name.center.x * ppu), p->m_name.center.z == rowZ ? "1" : "2");
+		}
+		else
+		{
+		if (code > 2)
+			{
+				std::sort(array.begin(), array.end(), [](MonsterNamePlate* a, MonsterNamePlate* b) { return a->m_name.center.x < b->m_name.center.x; });
+				int num2 = 1;
+				for (int num3 = code - 1; num2 < num3; num2++)
+				{
+					Vector3 center2 = array[num2]->m_name.center;
+					center2.z += stagger;
+					array[num2]->m_name.center = center2;
+				}
+			}
+			if (code > 1)
+			{
+				for (int num4 = 0; num4 < code; num4++)
+				{
+					for (int num5 = 0; num5 < code; num5++)
+					{
+						if (num4 != num5 && array[num4]->m_name.center.z == array[num5]->m_name.center.z && BoundsIntersects(array[num4]->m_name, array[num5]->m_name))
 						{
-							center3.x = num + 83.f;
-							center4.x = num - 83.f;
-							if (center4.x < limLo)
+							Vector3 center3 = array[num4]->m_name.center;
+							Vector3 center4 = array[num5]->m_name.center;
+							num = (center3.x + center4.x) * 0.5f;
+							if (center3.x < center4.x)
 							{
-								center4.x = limLo;
-								center3.x = center4.x + 166.f;
+								center3.x = num - 83.f;
+								center4.x = num + 83.f;
+								if (center3.x < limLo)
+								{
+									center3.x = limLo;
+									center4.x = center3.x + 166.f;
+								}
+								else if (center4.x > limHi)
+								{
+									center4.x = limHi;
+									center3.x = center4.x - 166.f;
+								}
 							}
-							else if (center3.x > limHi)
+							else
 							{
-								center3.x = limHi;
-								center4.x = center3.x - 166.f;
+								center3.x = num + 83.f;
+								center4.x = num - 83.f;
+								if (center4.x < limLo)
+								{
+									center4.x = limLo;
+									center3.x = center4.x + 166.f;
+								}
+								else if (center3.x > limHi)
+								{
+									center3.x = limHi;
+									center4.x = center3.x - 166.f;
+								}
 							}
+							array[num4]->m_name.center = center3;
+							array[num5]->m_name.center = center4;
 						}
-						array[num4]->m_name.center = center3;
-						array[num5]->m_name.center = center4;
 					}
 				}
 			}
-		}
+	}
 		Vector3 vector = Vector3(0.f, 0.f, wide ? 0.f : eIndent::SCREEN_HALF_HEIGHT - 400.f);
 		for (MonsterNamePlate* monsterNamePlate2 : array)
 		{

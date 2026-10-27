@@ -4,7 +4,7 @@ import { inflateSync } from "../vendor/fflate.js";
 import type { ByteSource } from "./source";
 import { decodeUtf8Escape } from "./util";
 
-export interface ZipEntry { name: string; method: number; csize: number; usize: number; offset: number; }
+export interface ZipEntry { name: string; method: number; csize: number; usize: number; offset: number; nlen: number; }
 
 export class ZipReader {
   readonly entries: ZipEntry[] = [];
@@ -28,7 +28,7 @@ export class ZipReader {
       const nlen = v.getUint16(p + 28, true), elen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true);
       const ent: ZipEntry = {
         method: v.getUint16(p + 10, true), csize: v.getUint32(p + 20, true), usize: v.getUint32(p + 24, true),
-        offset: v.getUint32(p + 42, true), name: decodeUtf8Escape(cd.subarray(p + 46, p + 46 + nlen)),
+        offset: v.getUint32(p + 42, true), nlen, name: decodeUtf8Escape(cd.subarray(p + 46, p + 46 + nlen)),
       };
       z.entries.push(ent); z.byName.set(ent.name, ent);
       p += 46 + nlen + elen + clen;
@@ -38,16 +38,19 @@ export class ZipReader {
 
   has(name: string) { return this.byName.has(name); }
 
-  async read(name: string | ZipEntry): Promise<Uint8Array> {
+  /** `outFor(size)` may supply the buffer to inflate into (reused by the caller; the result is then only valid until the next call). */
+  async read(name: string | ZipEntry, outFor?: (size: number) => Uint8Array): Promise<Uint8Array> {
     const ent = typeof name === "string" ? this.byName.get(name) : name;
     if (!ent) throw new Error("zip entry not found: " + name);
-    const lh = await this.src.read(ent.offset, 30);
-    const lv = new DataView(lh.buffer, lh.byteOffset, 30);
+    // one read for local header + data (the local extra field is normally tiny; fall back to a second read when it is not)
+    const GUESS = 64;
+    const buf = await this.src.read(ent.offset, Math.min(this.src.size - ent.offset, 30 + ent.nlen + GUESS + ent.csize));
+    const lv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
     if (lv.getUint32(0, true) !== 0x04034b50) throw new Error("corrupt zip local header: " + ent.name);
-    const start = ent.offset + 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
-    const data = await this.src.read(start, ent.csize);
+    const start = 30 + lv.getUint16(26, true) + lv.getUint16(28, true);
+    const data = start + ent.csize <= buf.length ? buf.subarray(start, start + ent.csize) : await this.src.read(ent.offset + start, ent.csize);
     if (ent.method === 0) return data;
     if (ent.method !== 8) throw new Error("unsupported zip compression method " + ent.method + ": " + ent.name);
-    return inflateSync(data, { out: new Uint8Array(ent.usize) });
+    return inflateSync(data, { out: outFor ? outFor(ent.usize) : new Uint8Array(ent.usize) });
   }
 }

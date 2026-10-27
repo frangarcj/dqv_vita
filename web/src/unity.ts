@@ -127,7 +127,7 @@ export class TTReader {
   flt(n: number, m: "getFloat32" | "getFloat64"): any { const v = this.dv[m](this.pos, true); this.pos += n; return this.boxFloats ? new PyFloat(v) : v; }
   bytes(n: number): Uint8Array {
     if (n < 0 || this.pos + n > this.b.length) throw new Error("read past end of object");
-    const s = this.b.slice(this.pos, this.pos + n); this.pos += n; return s;
+    const s = this.b.subarray(this.pos, this.pos + n); this.pos += n; return s;      // a view: the object bytes outlive the conversion only briefly
   }
   align() { this.pos += (4 - (this.pos % 4)) % 4; }
   astring(): string {
@@ -166,7 +166,7 @@ export class TTReader {
     const t = sub.type;
     if (ARR_BYTES.has(t)) {
       if (this.pos + size > this.b.length) throw new Error("read past end of object");
-      v = this.b.slice(this.pos, this.pos + size); this.pos += size;
+      v = this.b.subarray(this.pos, this.pos + size); this.pos += size;
     } else if (PRIMS[t] && t !== "string" && t !== "TypelessData") {
       v = new Array(size); const p = PRIMS[t];
       for (let i = 0; i < size; i++) v[i] = p(this);

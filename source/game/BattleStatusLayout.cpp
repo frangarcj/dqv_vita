@@ -18,6 +18,7 @@ public:
   // The action labels under the boxes ("Follow Orders", "Attack / Healslime") were drawn over black in portrait; over the bright landscape scene they get a dark
   // window plate (the game's own variable window, alpha 0.78) sized to the text.
   Transform* root = nullptr; int frames = 4; float faceScale = 1.f, downPx = 0.f; bool init = false; bool faceDone[4] = {};
+  Transform* cursor = nullptr; Vector3 cursorLast, cursorBase; bool cursorHave = false;      // the active-member arrow (BattleUpCursor), drawn by the Status camera so it can sit beside the enlarged face
   TextMesh* label[4] = {}; MenuParts* plate[4] = {}; int plateLines[4] = {-1, -1, -1, -1}, plateW[4] = {};
   void Update() override {
     if (!root) return;
@@ -41,6 +42,19 @@ public:
           plate[i]->gameObject->setActive(false);
         }
       }
+      if (root->childCount() > frames) {         // Make_BattleUpStatus builds the cursor right after the frames
+        cursor = root->GetChild(frames);
+        UiCameras::Status();
+        UiCameras::Retag(cursor, UiCameras::kStatusLayer);
+      }
+    }
+    if (cursor) {
+      // the native code writes localPosition (-200 + 111 code, 0, -15) when the active member changes; add our offset on top each frame (detect a fresh write)
+      Vector3 cur = cursor->localPosition;
+      if (!cursorHave || cur.x != cursorLast.x || cur.z != cursorLast.z) { cursorBase = cur; cursorHave = true; }
+      float panelCentrePx = Layout::UiPixelX0() + Layout::UiW() * 0.5f, comp = (panelCentrePx - Layout::SurfaceW() * 0.5f) / kPpu;       // Status camera is centred on the surface, the panel is not
+      Vector3 mine(cursorBase.x + comp - 14.4f * (faceScale - 1.f) * 1.35f, cursorBase.y, cursorBase.z + 14.4f * (faceScale - 1.f));       // left of the enlarged face, level with its middle
+      cursor->localPosition = mine; cursorLast = mine;
     }
     for (int i = 0; i < frames; i++) {
       if (!label[i] || !plate[i]) continue;

@@ -97,7 +97,7 @@ export function convertTexture(m: any): { blob: Uint8Array; aux: number; info: {
   if (hasAlpha) flags |= TFL_HAS_ALPHA;
   if (m.m_MipMap) flags |= TFL_HAD_MIPS;
   flags |= TFL_NOT_RESIZED;
-  const wr = new B.W();
+  const wr = new B.W(48 + px.length + 64);
   wr.u32(B.MAGIC[B.K_TEX]); wr.u32(0);
   wr.u32(outFmt);
   wr.u16(w); wr.u16(h); wr.u16(w); wr.u16(h);

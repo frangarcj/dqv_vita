@@ -7,9 +7,10 @@ import { UnitySource, HEX32 } from "./unitysrc";
 import { Registry, EXPORT_KIND, SCENE_FILES } from "./registry";
 import { CLASS_NAMES } from "./classids";
 import { Pool } from "./pool";
-import type { Sink } from "./sinks";
+import type { Sink, SinkWriter } from "./sinks";
 import type { EnumResult, ConvOut } from "./convert";
-import { writePack, type PackObj, type PackFiles } from "./pack";
+import { layoutPack, type PackObj, type Placement } from "./pack";
+import { Sha256 } from "./sha256";
 import { hex } from "./util";
 import { CG_FILES } from "./cgdata";
 
@@ -46,7 +47,28 @@ export interface Report {
   sizes: Record<string, number>;
 }
 
-async function sha256(b: Uint8Array) { return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource))); }
+/** Coalesces blobs into large chunks for the sink and hashes everything that goes through (the paks are never held whole). */
+class PakWriter {
+  readonly hash = new Sha256();
+  written = 0;
+  private buf = new Uint8Array(4 << 20);
+  private n = 0;
+  constructor(private w: SinkWriter, private onBytes: (n: number) => void) {}
+
+  private async flush() { if (this.n) { await this.w.write(this.buf.subarray(0, this.n)); this.n = 0; } }
+  async push(d: Uint8Array) {
+    this.hash.update(d); this.written += d.length; this.onBytes(d.length);
+    if (d.length >= this.buf.length >> 2) { await this.flush(); await this.w.write(d); return; }
+    if (this.n + d.length > this.buf.length) await this.flush();
+    this.buf.set(d, this.n); this.n += d.length;
+  }
+  /** Zero-pad up to `off` (blobs are 16-byte aligned) and append the blob. */
+  async blobAt(off: number, d: Uint8Array) {
+    if (off > this.written) await this.push(new Uint8Array(off - this.written));
+    await this.push(d);
+  }
+  async close(): Promise<string> { await this.flush(); await this.w.close(); return this.hash.hex(); }
+}
 
 export function configText(lang: string, layout: string): string {
   let t = "# Dragon Quest V (native port) -- ux0:data/dqv/config.txt, one key=value per line\n";
@@ -132,10 +154,10 @@ export async function convertAll(inputs: { apk: SourceHandle; obb: SourceHandle 
     if (cn !== undefined && CLASS_NAMES[cn] === "GameObject") reg.add(fname, pid, B.K_PREFAB);
   }
   for (const s of SCENE_FILES) reg.sceneGid.set(s, reg.add(s, 0, B.K_PREFAB));
-  classOf.clear();
+  classOf.clear(); enumRes.length = 0;
   lap("enumerate");
 
-  // ---- 4. convert in parallel
+  // ---- 4. convert in parallel, pass 1: sizes and hashes of every blob (the layout needs them), blobs of the small paks are kept
   await pool.broadcast({ t: "reg", data: reg.toData() });
   const work = names.filter(n => reg.byFile.has(n)).sort((a, b) => sizes.get(b)! - sizes.get(a)! || (a < b ? -1 : 1));
   const results = new Map<number, PackObj>();
@@ -151,7 +173,7 @@ export async function convertAll(inputs: { apk: SourceHandle; obb: SourceHandle 
   }
   await Promise.all(groups.map(g => pool.run<{ out: ConvOut[]; warns: string[]; fails: [string, number, string][] }>({ t: "convert", names: g }).then(r => {
     for (const o of r.out) {
-      results.set(o.gid, { kind: o.kind, name: o.name, aux: o.aux, blob: o.blob, sha1: o.sha1 });
+      results.set(o.gid, { kind: o.kind, name: o.name, aux: o.aux, size: o.size, blob: o.blob, sha1: o.sha1 });
       if (o.shader) {       // two different shader texts with the same dump name would need the Python ".N.txt" disambiguation
         const prev = shaderDumps.get(o.shader.dump);
         if (prev !== undefined && prev !== o.shader.textLen) failures.push(`shader dump name clash: ${o.shader.dump}`);
@@ -164,26 +186,69 @@ export async function convertAll(inputs: { apk: SourceHandle; obb: SourceHandle 
   })));
   lap("convert");
 
-  // ---- 5. lay out the pack, verify it against the reference hashes, write it
+  // ---- 5. layout (offsets, index.bin) from the sizes/hashes alone
   progress({ phase: "pack", frac: 0 });
-  const pack: PackFiles = writePack(reg, results, container);
+  const layout = layoutPack(reg, results, container);
+  progress({ phase: "pack", frac: 1 });
+  lap("pack");
+
+  // ---- 6. stream the pack files to the sink in their final order, verifying sha256 on the way.
+  // Textures (150 MB) were not kept: they are converted a second time, in file order, a few batches ahead of the writer.
+  const totalBytes = layout.index.length + layout.sizes.reduce((a, b) => a + b, 0);
+  let wrote = 0;
+  const onBytes = (n: number) => { wrote += n; progress({ phase: "write", frac: Math.min(0.999, wrote / totalBytes) }); };
   const sha: Record<string, string> = {}, psizes: Record<string, number> = {};
   let identical = true;
-  let k = 0;
-  for (const [f, data] of Object.entries(pack)) {
-    sha[f] = await sha256(data); psizes[f] = data.length;
-    if (sha[f] !== PACK_SHA256[f]) identical = false;
-    progress({ phase: "pack", frac: ++k / 5 });
+  const finish = async (file: string, pw: PakWriter, expect: number) => {
+    sha[file] = await pw.close(); psizes[file] = pw.written;
+    if (pw.written !== expect) throw new Error(`${file}: wrote ${pw.written} bytes, layout says ${expect}`);
+    if (sha[file] !== PACK_SHA256[file]) identical = false;
+  };
+  const open = async (file: string) => new PakWriter(await sink.open("pack/" + file), onBytes);
+
+  let pw = await open("index.bin");
+  await pw.push(layout.index); await finish("index.bin", pw, layout.index.length);
+  for (let df = 0; df < 4; df++) {
+    const file = B.DF_NAMES[df], plcs = layout.placements[df];
+    pw = await open(file);
+    if (df === B.DF_TEX) {
+      for await (const { p, blob } of textureBlobs(plcs, reg, pool)) await pw.blobAt(p.off, blob);
+    } else {
+      for (const p of plcs) { const r = results.get(p.gid)!; await pw.blobAt(p.off, r.blob!); r.blob = null; }    // freed as soon as written
+    }
+    await finish(file, pw, layout.sizes[df]);
   }
-  lap("pack");
-  progress({ phase: "write", frac: 0 });
-  k = 0;
-  for (const [f, data] of Object.entries(pack)) { await sink.put("pack/" + f, data); progress({ phase: "write", frac: ++k / 6 + 0 }); }
   await obbCopy;
   progress({ phase: "write", frac: 1 });
   await sink.close();
   lap("write");
   return { seconds, sha256: sha, identical, objects: results.size, failures, warnings, sizes: psizes };
+}
+
+/** Re-convert the texture blobs in pack order. Work is dispatched in batches (bounded by count and bytes), at most 2 per worker ahead. */
+async function* textureBlobs(plcs: Placement[], reg: Registry, pool: Pool): AsyncGenerator<{ p: Placement; blob: Uint8Array }> {
+  const batches: Placement[][] = [];
+  for (let i = 0; i < plcs.length;) {
+    const b: Placement[] = [];
+    let bytes = 0;
+    while (i < plcs.length && b.length < 24 && (b.length === 0 || bytes + plcs[i].size <= (6 << 20))) { bytes += plcs[i].size; b.push(plcs[i++]); }
+    batches.push(b);
+  }
+  const ahead: Promise<Uint8Array[]>[] = [];
+  let next = 0;
+  const launch = () => {
+    while (ahead.length < pool.size * 2 && next < batches.length)
+      { const r = pool.run<Uint8Array[]>({ t: "objs", items: batches[next++].map(p => [reg.where[p.gid][0], p.gid]) }); r.catch(() => undefined); ahead.push(r); }
+  };
+  launch();
+  for (const b of batches) {
+    const blobs = await ahead.shift()!;
+    launch();
+    for (let i = 0; i < b.length; i++) {
+      if (blobs[i].length !== b[i].size) throw new Error(`texture ${b[i].gid} re-converted to ${blobs[i].length} bytes, expected ${b[i].size}`);
+      yield { p: b[i], blob: blobs[i] };
+    }
+  }
 }
 
 /** ResourceManager.m_Container of mainData: Resources.Load key -> (file, path id). */
