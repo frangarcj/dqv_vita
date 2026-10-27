@@ -54,7 +54,7 @@ rm -f "$FS/ux0/data/dqv/input_script$SLOT.txt"
 START_TS=$(date +%s)
 
 cd "$V3K"
-( VITA3K_MUTE=${VITA3K_MUTE:-1} exec -a v3k-dqvn$SLOT "$BIN" -w -r "$TITLEID" ) > "$HERE/build/vita3k-stdout.log" 2>&1 &
+( VITA3K_MUTE=${VITA3K_MUTE:-1} VITA3K_JIT_CACHE_MB=${VITA3K_JIT_CACHE_MB:-16} exec -a v3k-dqvn$SLOT "$BIN" -w -r "$TITLEID" ) > "$HERE/build/vita3k-stdout.log" 2>&1 &
 PID=$!
 # watchdog: kill OUR process after DUR seconds (also ends early if it exits by itself)
 ( sleep "$DUR"; kill -9 "$PID" 2>/dev/null ) &
