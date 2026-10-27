@@ -120,6 +120,11 @@ void glDrawArrays_soloader(GLenum mode, GLint first, GLsizei count);
 void glClear_soloader(GLbitfield mask);
 void glBindTexture_soloader(GLenum target, GLuint tex);
 void glTexImage2D_soloader(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *);
+void glCompressedTexImage2D_soloader(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void *);
+void glTexSubImage2D_soloader(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *);
+void glTexParameteri_soloader(GLenum, GLenum, GLint);
+void glGenerateMipmap_soloader(GLenum);
+void glActiveTexture_soloader(GLenum);
 void glViewport_soloader(GLint x, GLint y, GLsizei w, GLsizei h);
 void glScissor_soloader(GLint x, GLint y, GLsizei w, GLsizei h);
 

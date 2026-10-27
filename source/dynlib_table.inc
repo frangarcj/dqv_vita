@@ -231,7 +231,11 @@
     { "gettimeofday", (uintptr_t)&gettimeofday_soloader },
     { "getuid", (uintptr_t)&getuid_soloader },
     { "getwc", (uintptr_t)&getwc_soloader },
+#ifdef DQV_TRACE_GL
+    { "glActiveTexture", (uintptr_t)&glActiveTexture_soloader },
+#else
     { "glActiveTexture", (uintptr_t)&glActiveTexture },
+#endif
     { "glAttachShader", (uintptr_t)&glAttachShader },
     { "glBindAttribLocation", (uintptr_t)&glBindAttribLocation_soloader },
     { "glBindBuffer", (uintptr_t)&glBindBuffer },
@@ -249,7 +253,11 @@
     { "glClearStencil", (uintptr_t)&glClearStencil },
     { "glColorMask", (uintptr_t)&glColorMask },
     { "glCompileShader", (uintptr_t)&glCompileShader_soloader },
+#ifdef DQV_TRACE_GL
+    { "glCompressedTexImage2D", (uintptr_t)&glCompressedTexImage2D_soloader },
+#else
     { "glCompressedTexImage2D", (uintptr_t)&glCompressedTexImage2D },
+#endif
     { "glCompressedTexSubImage2D", (uintptr_t)&glCompressedTexSubImage2D_stub },
     { "glCopyTexSubImage2D", (uintptr_t)&glCopyTexSubImage2D },
     { "glCreateProgram", (uintptr_t)&glCreateProgram },
@@ -278,7 +286,11 @@
     { "glGenFramebuffers", (uintptr_t)&glGenFramebuffers },
     { "glGenRenderbuffers", (uintptr_t)&glGenRenderbuffers },
     { "glGenTextures", (uintptr_t)&glGenTextures },
+#ifdef DQV_TRACE_GL
+    { "glGenerateMipmap", (uintptr_t)&glGenerateMipmap_soloader },
+#else
     { "glGenerateMipmap", (uintptr_t)&glGenerateMipmap },
+#endif
     { "glGetActiveAttrib", (uintptr_t)&glGetActiveAttrib_soloader },
     { "glGetActiveUniform", (uintptr_t)&glGetActiveUniform_soloader },
     { "glGetAttribLocation", (uintptr_t)&glGetAttribLocation_soloader },
@@ -306,8 +318,16 @@
     { "glStencilOp", (uintptr_t)&glStencilOp },
     { "glStencilOpSeparate", (uintptr_t)&glStencilOpSeparate },
     { "glTexImage2D", (uintptr_t)&glTexImage2D_soloader },
+#ifdef DQV_TRACE_GL
+    { "glTexParameteri", (uintptr_t)&glTexParameteri_soloader },
+#else
     { "glTexParameteri", (uintptr_t)&glTexParameteri },
+#endif
+#ifdef DQV_TRACE_GL
+    { "glTexSubImage2D", (uintptr_t)&glTexSubImage2D_soloader },
+#else
     { "glTexSubImage2D", (uintptr_t)&glTexSubImage2D },
+#endif
     { "glUniform1fv", (uintptr_t)&glUniform1fv_soloader },
     { "glUniform1i", (uintptr_t)&glUniform1i_soloader },
     { "glUniform1iv", (uintptr_t)&glUniform1iv_soloader },

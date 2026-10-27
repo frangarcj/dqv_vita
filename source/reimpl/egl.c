@@ -367,10 +367,15 @@ EGLint eglGetError(void) {
 static GLuint g_bound_fbo;
 /* per-frame GL statistics (reset at every swap) */
 static unsigned g_n_draw, g_n_clear, g_n_vert, g_frame;
+static int g_trace_cur, g_trace_done;   /* trace the 2 frames after the first frame with >= 20 draws */
 
 EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     if (g_frame < 10 || g_frame % 300 == 0)
         l_debug("eglSwapBuffers: frame %u: %u draws (%u indices/verts), %u clears, fbo %u", g_frame, g_n_draw, g_n_vert, g_n_clear, g_bound_fbo);
+#ifdef DQV_TRACE_GL
+    if (g_trace_cur) { if (++g_trace_cur > 3) { g_trace_cur = 0; g_trace_done = 1; } }
+    else if (!g_trace_done && g_n_draw >= 20) g_trace_cur = 1;
+#endif
     g_n_draw = g_n_clear = g_n_vert = 0;
     g_frame++;
     vglSwapBuffers(GL_FALSE);
@@ -378,7 +383,13 @@ EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
 }
 
 static GLuint g_cur_prog;
-#define TRACE_FRAME() (g_frame >= 300 && g_frame < 302)
+#ifdef DQV_TRACE_GL
+#define TRACE_FRAME() (g_trace_cur)
+#define TRACE_TEX()   (g_frame < 3000)
+#else
+#define TRACE_FRAME() 0
+#define TRACE_TEX()   0
+#endif
 void glDrawElements_soloader(GLenum mode, GLsizei count, GLenum type, const void *idx) {
     g_n_draw++; g_n_vert += count;
     if (TRACE_FRAME()) l_debug("  drawElements(mode=0x%x count=%d type=0x%x idx=%p) prog=%u fbo=%u", mode, count, type, idx, g_cur_prog, g_bound_fbo);
@@ -461,7 +472,13 @@ void glReadPixels_soloader(GLint x, GLint y, GLsizei w, GLsizei h, GLenum fmt, G
     glReadPixels(x, y, w, h, fmt, type, px);
 }
 /* vitaGL latches errors for pnames it does not know; do not leak them into Unity's probes */
-GLenum glGetError_soloader(void) { (void)glGetError(); return GL_NO_ERROR; }
+GLenum glGetError_soloader(void) {
+    GLenum e = glGetError();
+#ifdef DQV_TRACE_GL
+    if (e != GL_NO_ERROR) l_debug("glGetError -> 0x%x (swallowed, caller %p)", e, __builtin_return_address(0));
+#endif
+    return GL_NO_ERROR;
+}
 
 /* Curated ES2 list (runtime report C.2): what vitaGL really implements and what the game's data needs
  * (ETC1 sky textures, BGRA textures, 16/24 bit depth). Absent on purpose: program_binary, debug_marker, mapbuffer,
@@ -546,7 +563,7 @@ static inline GLint uloc(GLint id) { return (id >= 1 && id <= g_uloc_n) ? g_uloc
 
 void glUniform1fv_soloader(GLint l, GLsizei n, const GLfloat *v) { glUniform1fv(uloc(l), n, v); }
 void glUniform1i_soloader(GLint l, GLint v) {
-    if (TRACE_FRAME()) l_debug("  uniform1i(%d [vg %d]) = %d", l, uloc(l), v);
+    if (TRACE_TEX()) l_debug("uniform1i(%d [vg %d]) = %d  prog=%u", l, uloc(l), v, g_cur_prog);
     glUniform1i(uloc(l), v);
 }
 void glUniform1iv_soloader(GLint l, GLsizei n, const GLint *v) { glUniform1iv(uloc(l), n, v); }
@@ -586,6 +603,29 @@ void glBindTexture_soloader(GLenum target, GLuint tex) {
     glBindTexture(target, tex);
 }
 void glTexImage2D_soloader(GLenum target, GLint level, GLint ifmt, GLsizei w, GLsizei h, GLint border, GLenum fmt, GLenum type, const void *px) {
-    if (g_frame < 400) l_debug("texImage2D(tex %u lvl %d ifmt=0x%x %dx%d fmt=0x%x type=0x%x data=%p)", g_tex2d, level, ifmt, w, h, fmt, type, px);
+    if (TRACE_TEX()) l_debug("texImage2D(tex %u lvl %d ifmt=0x%x %dx%d fmt=0x%x type=0x%x data=%p)", g_tex2d, level, ifmt, w, h, fmt, type, px);
     glTexImage2D(target, level, ifmt, w, h, border, fmt, type, px);
 }
+
+#ifdef DQV_TRACE_GL
+void glCompressedTexImage2D_soloader(GLenum t, GLint lvl, GLenum fmt, GLsizei w, GLsizei h, GLint b, GLsizei sz, const void *d) {
+    if (TRACE_TEX()) l_debug("compressedTexImage2D(tex %u lvl %d fmt=0x%x %dx%d size=%d)", g_tex2d, lvl, fmt, w, h, sz);
+    glCompressedTexImage2D(t, lvl, fmt, w, h, b, sz, d);
+}
+void glTexSubImage2D_soloader(GLenum t, GLint lvl, GLint x, GLint y, GLsizei w, GLsizei h, GLenum fmt, GLenum type, const void *d) {
+    if (TRACE_TEX()) l_debug("texSubImage2D(tex %u lvl %d %d,%d %dx%d fmt=0x%x type=0x%x)", g_tex2d, lvl, x, y, w, h, fmt, type);
+    glTexSubImage2D(t, lvl, x, y, w, h, fmt, type, d);
+}
+void glTexParameteri_soloader(GLenum t, GLenum pn, GLint v) {
+    if (TRACE_TEX()) l_debug("texParameteri(tex %u 0x%x = 0x%x)", g_tex2d, pn, v);
+    glTexParameteri(t, pn, v);
+}
+void glGenerateMipmap_soloader(GLenum t) {
+    if (TRACE_TEX()) l_debug("generateMipmap(tex %u)", g_tex2d);
+    glGenerateMipmap(t);
+}
+void glActiveTexture_soloader(GLenum u) {
+    if (TRACE_TEX()) l_debug("activeTexture(0x%x)", u);
+    glActiveTexture(u);
+}
+#endif

@@ -64,6 +64,16 @@ if (DQV_TRACE_IO)
   add_definitions(-DDQV_TRACE_IO)
 endif()
 
+option(DQV_TRACE_GL "Debug: per-draw / uniform / texture traces in reimpl/egl.c" OFF)
+if (DQV_TRACE_GL)
+  add_definitions(-DDQV_TRACE_GL)
+endif()
+
+option(DQV_AUTOTAP "Debug: inject a touch tap at the screen centre every 6 s" OFF)
+if (DQV_AUTOTAP)
+  add_definitions(-DDQV_AUTOTAP)
+endif()
+
 option(DQV_TRACE_STUBS "Debug: log every call to stubbed imports" OFF)
 if (DQV_TRACE_STUBS)
   add_definitions(-DDQV_TRACE_STUBS)

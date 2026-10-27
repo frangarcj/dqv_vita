@@ -9,8 +9,17 @@
 #include <stdint.h>
 #include <psp2/ctrl.h>
 
+#include <psp2/kernel/threadmgr.h>
+#include <string.h>
+#include <falso_ndk/AInput.h>
+
+#include "config.h"
 #include "utils/logger.h"
 #include "input.h"
+
+#ifndef AUTOTAP_PERIOD_S
+#define AUTOTAP_PERIOD_S 6
+#endif
 
 /* TouchPad.PAD_* (C# TouchPad.cs) == bits expected by dq5core GameUpdate */
 enum {
@@ -54,4 +63,39 @@ uint32_t dqv_input_poll(void) {
     dqv_pad_toggle = p & ~prev;
     prev = p;
     return p;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Scripted taps (debug, -DDQV_AUTOTAP=ON): inject DOWN/UP at the centre of the game surface every few seconds
+ * so title / tap-to-start / message screens can be driven without a touch screen (Vita3K cannot inject touch). */
+static void send_touch(AInputQueue *q, int action, float x, float y) {
+    inputEvent e;
+    memset(&e, 0, sizeof(e));
+    e.source = AINPUT_SOURCE_TOUCHSCREEN;
+    e.type = AINPUT_EVENT_TYPE_MOTION;
+    e.motion_action = action;
+    e.motion_ptrcount = 1;
+    e.motion_ptridx[0] = 0;
+    e.motion_x[0] = x;
+    e.motion_y[0] = y;
+    AInputQueue_enqueueEvent(q, AInputEvent_create(&e));
+}
+
+static int autotap_thread(SceSize args, void *argp) {
+    (void)args; (void)argp;
+    AInputQueue *q = AInputQueue_create();
+    for (;;) {
+        sceKernelDelayThread(AUTOTAP_PERIOD_S * 1000000u);
+        float x = DQV_SCREEN_W * 0.5f, y = DQV_SCREEN_H * 0.5f;
+        send_touch(q, AMOTION_EVENT_ACTION_DOWN, x, y);
+        sceKernelDelayThread(150000);
+        send_touch(q, AMOTION_EVENT_ACTION_UP, x, y);
+        l_info("autotap: tap at %.0f,%.0f", x, y);
+    }
+    return 0;
+}
+
+void dqv_autotap_start(void) {
+    SceUID t = sceKernelCreateThread("dqv_autotap", autotap_thread, 0x60, 0x10000, 0, 0, NULL);
+    if (t >= 0) sceKernelStartThread(t, 0, NULL);
 }

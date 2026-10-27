@@ -76,7 +76,7 @@
  * graphics side blits it pillar-boxed into 960x544.  (408x544 = 3:4 also works: the game has an
  * "aspect > 0.74 => tablet layout" branch.)  Landscape 960x544 would crop the UI vertically. */
 #ifndef DQV_SCREEN_W
-#define DQV_SCREEN_W 306
+#define DQV_SCREEN_W 408
 #endif
 #ifndef DQV_SCREEN_H
 #define DQV_SCREEN_H 544
