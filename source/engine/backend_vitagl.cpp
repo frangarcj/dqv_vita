@@ -243,26 +243,26 @@ static bool LoadCg(int i) {
   for (const char* src : { (const char*)appPath, (const char*)path }) {
     if (p) break;
     FILE* f = fopen(src, "rb");
-    if (!f) continue;
+    if (!f) { _log_print(LT_INFO, "CG program %s: %s not found", kCgName[i], src); continue; }
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     std::vector<uint8_t> blob(n > 0 ? n : 0);
     if (n > 0 && fread(blob.data(), 1, n, f) == (size_t)n) {
       p = glCreateProgram();
       glProgramBinary(p, 0, blob.data(), (GLsizei)n);
-      if (!LinkedOk(p)) { glDeleteProgram(p); p = 0; }
+      if (!LinkedOk(p)) { _log_print(LT_INFO, "CG program %s: blob %s rejected (link failed)", kCgName[i], src); glDeleteProgram(p); p = 0; }
     }
     fclose(f);
-    if (p) l_info("CG program %s: loaded from %s", kCgName[i], src);
+    if (p) _log_print(LT_INFO, "CG program %s: loaded from %s", kCgName[i], src);
   }
   if (!p) {
     p = CompileCg(i);
     if (!p) { l_warn("CG program %s: compile failed (libshacccg missing?) -> fixed-function fallback", kCgName[i]); return false; }
-    l_info("CG program %s: compiled from source", kCgName[i]);
+    _log_print(LT_INFO, "CG program %s: compiled from source", kCgName[i]);
     std::vector<uint8_t> blob(128 * 1024);
     GLsizei len = 0; GLenum fmt = 0;
     glGetProgramBinary(p, (GLsizei)blob.size(), &len, &fmt, blob.data());
     sceIoMkdir(DATA_PATH "cg", 0777);
-    if (len > 0) if (FILE* f = fopen(path, "wb")) { fwrite(blob.data(), 1, (size_t)len, f); fclose(f); l_info("CG program %s: cached %d bytes in %s", kCgName[i], (int)len, path); }
+    if (len > 0) if (FILE* f = fopen(path, "wb")) { fwrite(blob.data(), 1, (size_t)len, f); fclose(f); _log_print(LT_INFO, "CG program %s: cached %d bytes in %s", kCgName[i], (int)len, path); }
   }
   c.prog = p;
   static const char* mvpn[4] = { "mvp0", "mvp1", "mvp2", "mvp3" };
