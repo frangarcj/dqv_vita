@@ -152,6 +152,62 @@ Battle layout: `Global.CameraInitParams[1]` view rect (0,0.275,1,0.42) scaled by
 * **Saves**: written by libdq5core itself (`Backup_Write` -> `ux0:data/dqv/saves<slot>/data1..5.dat` = 15360 bytes each (the 5 adventure logs / autosave), `data9.dat` = 512 bytes (system/options)); the host only provides the directory. Verified end to end: New Game ("Tester") in one boot -> next boot "Continue your adventure" shows `1: Tester LV 1 000:00 Prologue`. "Continue a suspended adventure" is enabled by the native suspend data; the C# never triggers it (`OnApplicationPause` only pauses sound, `ApplicationQuit` only shows the quit dialog): the native writes it from its own menu and then asks the host to quit with port-0 cmd 999 (`ApplicationQuit::Create`), so nothing extra is needed on the Vita beyond that dialog and the PS-button pause (`Sound::SystemPause`).
 * **Cloud Save / Google Drive**: `game/NetConnectionStub` = category-4 port in the C#'s "NotReachable" behaviour (status bit1 off, cloud ops answer 408, SQMK auth silently fails, present codes 801); the native shows "Connection failed. Please check your signal and try again." and returns to the menu (verified, no hang).
 
+## Soak test (long-session memory / stability, Vita3K)
+
+Tools (dev builds, `-DDQV_DEV_TOOLS=ON`): `game/SoakStats` logs one `SOAK ...` line every 300 frames (newlib heap used/peak/arena, vitaGL pool free/total, live GameObjects/components/materials/meshes/textures (+CPU/GL bytes), open fds, open MenuPorts, frame time avg/max);
+`ui_soak=300:0` (UiSelfTest) builds/fills/closes every screen of the MenuPortItemTable in an endless loop; `tools/soak/make_soak.py N <ready_frame> --input input.txt > warp<slot>.on` writes N iterations of
+*warp into a town/dungeon (480 f) -> forced battle on another stage fought by scripted touches (1320 f) -> world map (480 f)* (needs the WP1/WP5 `WarpTest` harness + `input_script=1`); `tools/soak/analyze.py dqvn.log --every 8 --window 2280 --offset 240` makes the tables below.
+Run: `INPUT_SCRIPT=input.txt CFG_EXTRA='input_script=1\nlayout=landscape\nui_soak=300:0' tools/run_vita3k.sh 1500 ""` (muted, one emulator at a time).
+
+Result (2026-10-27, Vita3K, loaded Mac so ~15-20 fps of real time; 19 200 frames = 823 s of game time, 8 battles on 6 stages + 8 town/dungeon FLD loads + 48 complete passes over the 98 UI screens = ~4 700 screen open/close cycles):
+
+Sampled curve (landscape; heap/peak/arena in MB, `mesh` count, `tex` = live Texture2D objects, `res` = textures with a GL copy):
+
+| frame | ms_avg | ms_max | heap | peak | arena | go | comp | mat | mesh | meshMB | tex | res | texMB | live | fds | ports |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 300 | 65 | 849 | 7.9 | 7.9 | 8 | 438 | 1377 | 477 | 153 | 0.24 | 113 | 72 | 1.5 | 2594 | 4 | 11 |
+| 2700 | 45.6 | 359 | 7.6 | 8.3 | 10.2 | 159 | 540 | 119 | 94 | 0.07 | 153 | 31 | 4.3 | 1104 | 4 | 11 |
+| 5100 | 64.7 | 811 | 8.3 | 8.4 | 12.1 | 125 | 438 | 98 | 82 | 0.17 | 167 | 25 | 4.6 | 949 | 4 | 11 |
+| 7500 | 41.9 | 471 | 7.6 | 8.5 | 11.5 | 167 | 564 | 141 | 110 | 0.09 | 180 | 40 | 4.9 | 1201 | 4 | 11 |
+| 9900 | 38.7 | 210 | 7.7 | 8.5 | 11.5 | 146 | 515 | 95 | 110 | 0.1 | 186 | 15 | 4.9 | 1091 | 4 | 12 |
+| 12300 | 44.6 | 650 | 7.8 | 8.5 | 11.5 | 209 | 738 | 137 | 171 | 0.13 | 195 | 18 | 5.1 | 1489 | 4 | 15 |
+| 14700 | 47.1 | 500 | 8.2 | 8.5 | 13.1 | 236 | 853 | 150 | 214 | 0.21 | 241 | 26 | 5.1 | 1733 | 4 | 18 |
+| 17100 | 45.4 | 382 | 8 | 8.5 | 12.7 | 227 | 826 | 142 | 211 | 0.2 | 246 | 21 | 5.5 | 1691 | 4 | 18 |
+| 19200 | 39.9 | 173 | 8.1 | 8.5 | 12.9 | 137 | 478 | 111 | 114 | 0.17 | 247 | 20 | 7.2 | 1126 | 4 | 11 |
+
+Per-iteration floor..ceiling (a leak would be a rising floor; landscape, then portrait (5 iterations, 11 400 frames)):
+
+| iter | heap | arena | go | mat | mesh | tex | live | ms_avg |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 7.7..8.2 | 8..11.7 | 136..438 | 86..486 | 76..168 | 113..138 | 949..2633 | 39.5..169.6 |
+| 1 | 7.6..8.1 | 10.2..11.7 | 119..227 | 91..134 | 83..192 | 153..157 | 909..1574 | 39.7..47 |
+| 2 | 7.8..8.4 | 11.7..12.1 | 110..225 | 77..118 | 82..186 | 156..170 | 860..1558 | 37.4..64.7 |
+| 3 | 7.6..8.1 | 11.5..11.7 | 136..227 | 92..143 | 87..190 | 180..183 | 1011..1594 | 40.8..49.2 |
+| 4 | 7.7..8.1 | 11.5..11.7 | 136..225 | 95..154 | 97..194 | 184..187 | 1034..1592 | 38.6..46.9 |
+| 5 | 7.7..8.1 | 11.5..13.1 | 136..248 | 106..171 | 105..222 | 194..196 | 1056..1764 | 39.5..50.9 |
+| 6 | 8.1..8.2 | 13.1..13.1 | 136..301 | 114..308 | 112..215 | 241..242 | 1117..2013 | 45.6..64.2 |
+| 7 | 7.8..8.2 | 12.7..13.1 | 130..227 | 105..151 | 107..221 | 242..247 | 1093..1710 | 41.9..51.8 |
+| 8 | 8.1..8.1 | 12.9..12.9 | 136..137 | 109..116 | 113..116 | 247..247 | 1118..1128 | 39.9..41.1 |
+
+portrait:
+
+| iter | heap | arena | go | mat | mesh | tex | live | ms_avg |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 7.7..8.2 | 8..11.8 | 136..438 | 87..487 | 77..169 | 114..138 | 952..2636 | 38.7..58.9 |
+| 1 | 7.6..8.1 | 11.6..11.8 | 118..227 | 92..135 | 84..193 | 153..157 | 910..1577 | 42.9..59.5 |
+| 2 | 7.8..8.4 | 11.8..12.2 | 109..225 | 78..119 | 83..187 | 156..170 | 860..1561 | 43.3..52.1 |
+| 3 | 7.6..8.1 | 11.6..11.8 | 136..227 | 93..144 | 88..191 | 180..183 | 1014..1597 | 40.7..54.5 |
+| 4 | 7.7..8.1 | 11.6..11.8 | 136..225 | 96..155 | 98..195 | 184..187 | 1037..1595 | 41.7..46.8 |
+
+
+Verdict:
+* **Flat**: heap in use 7.6-8.5 MB, peak 8.5 MB from frame 5700 on, GameObjects/components return to the same town baseline (go 136, comp 474) at the end as at the start, open fds constant (4), open ports back to 11 after every UI pass, frame time avg 39-50 ms in Vita3K (no trend; the slope of the second half is +-3 ms / 10 000 frames, spikes to 0.5-1.5 s are first-load hitches of new maps/battle stages).
+* **Bounded growth, not leaks**: the newlib *arena* (high-water mark) crept 10.2 -> 13.1 MB while the in-use heap did not (fragmentation; stops after iteration 5); the number of live `Texture2D`/`Material`/`Mesh` *objects* at the town baseline rises with the number of distinct maps/stages visited (tex 113 -> 247, mat 86 -> 110, mesh 76 -> 113) and plateaus once the stage list repeats (iterations 6-8): they are the lazy pack caches (GL copies of textures are evicted by the sweep, `res` stays 11-40; CPU mesh data 0.1-0.2 MB).
+* Portrait behaves identically to landscape for the 5 iterations run (11 400 frames; the second run was cut short by the one-emulator-at-a-time rule).
+* UI: `UI-MEM` counters (see "Free of leaks" in the UI section) stay flat over 10 open/close cycles of any screen; the 4 700 cycles of the soak confirm it.
+* Not measurable in Vita3K: vitaGL pool free sizes (`vglMemFree` uses `sceClibMspaceMallocStats`, which the emulator stubs: all pools report the same bogus 2039 MB) - the columns are meaningful on real hardware only; native-side (libdq5core) allocations are inside the newlib heap numbers (the bionic shim mallocs); GXM textures/meshes are tracked through `tex`/`res`/`texMB`.
+* Notes for owners: 2 of the 6 battle stages (`btl_is_d`, `btl_dk1`) did not start through `battle <name>` (no `map_name` line, probably not valid native short names) - harness only; world-map (`field`) phases add no FLD (no map_name line), so the field-map loader is exercised by the towns/battle stages only.
+
 ## Open problems / next steps
 
 * WP3: real `Sound` (banks, BGM/SE lists, `Sound.SystemUpdate`), `ApplicationQuit` dialog (sceMsgDialog), pointer cursor (Select) + the ePadState/ray machinery for MenuPort buttons, `--replay` of `.pkt` traces, config file (confirm=circle, layout), Global.Flag gating tests with real fades.
