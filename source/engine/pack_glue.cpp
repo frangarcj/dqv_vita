@@ -75,7 +75,9 @@ Object* Resources::Load(const std::string& path) {
 
 void Resources::UnloadAsset(Object* o) {
   for (auto it = g_cache.begin(); it != g_cache.end(); ++it) if (it->second == o) { g_cache.erase(it); break; }
-  delete o;
+  // WP3 (found while driving the title with the input script): Materials keep raw Texture* pointers, so deleting here crashes RenderCamera (use after free) as soon as
+  // TapToStart closes (its OnDestroy unloads the textures). Leak until UnloadUnusedAssets does a real sweep (WP1).
+  (void)o;
 }
 void Resources::UnloadUnusedAssets() { /* TODO(WP1): mark & sweep over live Materials/Meshes/Textures (refcount sweep) */ }
 
