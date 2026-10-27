@@ -27,7 +27,7 @@ void Init() {
 }
 
 bool TouchToLogical(int rawX, int rawY, float* lx, float* ly) {
-  float sx = rawX / 2.0f, sy = rawY / 2.0f;                       // display pixels, origin top-left
+  float sx = (float)(rawX / 2), sy = (float)(rawY / 2);           // display pixels (integer division: raw 1087 -> 543), origin top-left
   float x = (sx - DQV_VIEW_X0);
   float y = (float)(DQV_LOGICAL_H - 1) - (sy - DQV_VIEW_Y0);      // Unity origin bottom-left
   if (lx) *lx = x;

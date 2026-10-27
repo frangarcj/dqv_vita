@@ -30,10 +30,34 @@ void MenuPortSystem::Send(short port, const std::vector<short>& prms) {
   s_unityBuffer[64] = (short)(num + 1);
 }
 
+// Debug aid (phase A): log native->host messages the first time a (port, first payload shorts) combination shows up. The messages are NOT
+// consumed (WP4a implements Receive + the port classes): after a few hundred frames the 2048-short buffer fills up if native keeps sending.
+static void DebugDumpNativeMessages() {
+  static unsigned seen[64]; static int nseen;
+  const short* b = MenuPortSystem::s_nativeBuffer;
+  for (int p = 0; p < 32; p++) {
+    for (int o = b[p], guard = 0; o != 0 && guard < 64; guard++) {
+      int len = b[o];
+      if (len < 0 || o + 1 + len > 2047) break;
+      unsigned h = (unsigned)p * 2654435761u;
+      for (int i = 0; i < len && i < 6; i++) h = h * 31 + (unsigned short)b[o + 1 + i];
+      bool known = false;
+      for (int i = 0; i < nseen; i++) if (seen[i] == h) known = true;
+      if (!known && nseen < 64) {
+        seen[nseen++] = h;
+        l_info("MenuPort native->host: port %d len %d payload [%d %d %d %d %d %d] (frame %d)", p, len, len > 0 ? b[o + 1] : 0, len > 1 ? b[o + 2] : 0, len > 2 ? b[o + 3] : 0,
+               len > 3 ? b[o + 4] : 0, len > 4 ? b[o + 5] : 0, len > 5 ? b[o + 6] : 0, Time::frameCount);
+      }
+      o = b[o + 1 + len];
+    }
+  }
+}
+
 void MenuPortSystem::LateUpdate() {
   // MenuPortSystem.internalUpdate(): "ALWAYS calls UnityRenderEvent(1) first (even when paused)" (01 §1)
   NativeCall::UnityRenderEvent(1);
   s_framesRendered++;
   if ((Global::Flag & 0x30000) != 0) return;
+  DebugDumpNativeMessages();
   // TODO(WP4a): process native->unity messages: port 0 system commands (02 §D table), then ports 1..31 (NoticeReceive + Update(pushState, ray)).
 }

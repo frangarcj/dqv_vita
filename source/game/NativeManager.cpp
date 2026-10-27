@@ -397,8 +397,9 @@ void NativeManager::Update(int padPress, int padToggle) {
     PacketRecorder::FrameView fv = {};
     fv.frame = s_frame; fv.padPress = padPress; fv.padToggle = padToggle; fv.flagIn = flagIn;
     fv.in = m_input; fv.nIn = nIn;
-    fv.out = m_output; fv.nOut = PacketRecorder::UsedInts(m_output, 8192);
-    fv.outF = m_output_float; fv.nOutF = PacketRecorder::UsedFloats(m_output_float, 8192);
+    // the native side also scribbles ahead of its cursors: record the PARSED stream length (high-water mark only when the parse desynchronised)
+    fv.out = m_output; fv.nOut = s_stats.desync ? PacketRecorder::UsedInts(m_output, 8192) : s_stats.nInts;
+    fv.outF = m_output_float; fv.nOutF = s_stats.desync ? PacketRecorder::UsedFloats(m_output_float, 8192) : s_stats.nFloats;
     fv.str0 = m_string[0];
     extern short* dqv_menu_unity_buffer(); extern short* dqv_menu_native_buffer();
     fv.menuUnity = dqv_menu_unity_buffer(); fv.nMenuUnity = 128;

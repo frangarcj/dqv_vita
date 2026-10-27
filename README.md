@@ -1,0 +1,110 @@
+# Dragon Quest V - native PS Vita port (Unity-free)
+
+Android "Dragon Quest V" (Unity 4.7 + Mono front end, `libdq5core.so` game logic) rebuilt as a **native Vita app**:
+
+* `libdq5core.so` (NEON build, all game logic) and `libsdlib_android.so` (audio, OpenSL ES) are loaded with the so-loader and driven
+  through their narrow C interface (`GameUpdate(pad)` + int/float packet arrays + the MenuPort mailbox).
+* Everything Unity/Mono did - ~19.5k lines of C# that turn those packets into scenes, UI and effects - is ported line by line to C++20 on top of a
+  small **mini-Unity** engine (`include/miniunity*`) that renders with vitaGL.
+* Assets come from the converted pack (`tools/convert`), not from Unity files.
+
+Plan and decisions live in `/Users/frangar/Fun/dqv/re/arch/` (`README.md` indexes 01..06); this repo is phase A of that plan ("header-first").
+This repo is independent of the Unity+Mono experiment in `../port/` (TITLEID `DQVV00001`); they only share the data directory.
+
+## Status (phase A, 2026-10-27)
+
+Works in Vita3K (`tools/run_vita3k.sh`):
+
+* so-loader: libdq5core + libsdlib_android load, link (0 unresolved imports), run constructors and `JNI_OnLoad` (`IsLoadNativeCode() = 1`).
+* boot sequence of the C# `Boot`/`MainLoop`: `LoadFileList` (fake asset manager, `assets/filelist.bin`), `DevInit(obb, saves/, lang 1, devInfo 1) = true`,
+  `ParticleSystemInit`, `MenuPortInit`, `GameInit` with the static packet arrays, then **`GameUpdate` every frame at 30 Hz** (vitaGL swap interval 2) followed by
+  `UnityRenderEvent(1)` (exactly the C# order). No crash over 1000+ frames.
+* `NativeManager::Update` parses the 41 native->host commands with the complete operand consumption of the C# (the effects are WP5/WP6 stubs); per-frame packet log + binary recorder.
+* audio: `SdSoundSystem_Create("")` returns 0 with vitasdk OpenSLES at 32 kHz, `FileReadAllBytes("sound/snd_vol.dat")` works, the `AAssetManager_open(NULL, "<obb>/sound/BGM01.akb")` shim returns the right window.
+* mini-Unity slice: object model, coroutines, cameras, renderer, 408x544 logical-surface FBO presented centred on 960x544, `Resources.Load` over the pack (textures, text assets).
+  The Boot logos (`boot/sqex`, `boot/arte_logo720_240`, Picture shader + alpha fades) and a demo overlay (`boot/retro5_copyright` over a dark-blue clear) render through that path.
+* SceCtrl/touch -> pad word -> `TouchPad.m_press/m_toggle` -> `GameUpdate`; touch -> logical coordinates + Unity touch phases (not testable in Vita3K headless; no crash).
+
+What the native side emits per frame after `GameInit` (observed in Vita3K, no input): frame 0 `fade` (op10, sets `Global.Flag` bit 1), frame 1 `mesh_load`x2 (op22), `mesh_ortho`x2 (op28),
+`back_color` (op9), `fade`; frame 2 `camera` (op11); from frame 3 `mesh` (op23) x2 *every* frame (DSSA quads of the title scene, 36-43 ints / 86-106 floats); ~250 frames later one more `fade`;
+then idle (`flag=0x1` stays set because the `Fade` class is a stub and never reports the end). During the first ~85 frames of the logo phase MenuPort messages appear on port 0
+(`[0,5,127]` BGM volume, `[0,4,127]` SE volume, `[p,1,category,type]` port-open for ports 1..11) - they are logged, not yet consumed.
+
+## Build / run
+
+```sh
+export VITASDK=/usr/local/vitasdk PATH=$VITASDK/bin:$PATH
+git submodule update --init           # lib/vitaGL (pinned at 76f43e6, same as port/)
+mkdir -p build && cd build && cmake -DCMAKE_BUILD_TYPE=Debug .. && make -j10     # -> build/dqvn.vpk, eboot.bin
+cd .. && tools/setup_data.sh          # once: libs/filelist/obb/pack into Vita3K's ux0:data/dqv (symlinks; --copy for hardware staging)
+tools/run_vita3k.sh 40 "300,600"      # install VPK, run 40 s, screenshots at frames 300 and 600
+```
+
+`run_vita3k.sh` leaves `build/dqvn.log` (our log), `build/vita3k-run.log` (emulator log), `build/vita3k-stdout.log`, `build/shots/dqvn_fNNNNN.jpg`. **Always read both logs.**
+Several agents share one Vita3K install: the script never `pkill`s; it starts the emulator with `exec -a v3k-dqvn` so another agent's `pkill -f MacOS/Vita3K` does not hit it,
+and screenshots are requested by the app itself at the given *frame numbers* (`ux0:data/dqv/dqvn.cfg`, `VITA3K_SCREENSHOT` printf) so file names are unique.
+
+* Debug builds log everything (`l_debug/info/warn/success`, file reopened per line so a crash loses nothing); Release only errors. `-DDQV_FAST_BOOT=OFF` restores the real logo timing (1 s / 3 s / 1 s).
+* Packet trace: create `ux0:data/dqv/trace.on`, run, then `tools/pktdump.py <fs>/ux0/data/dqv/trace` (per-frame summary, flags desynchronised streams).
+* `tools/check_imports.py` checks `source/loader/dynlib_table.inc` against `refs/imports_*.txt`. `tools/convert/` = pack converter (Python, venv in `../tools/venv`), format in `tools/convert/FORMAT.md`, `make -C tools/convert test PACK=...` validates a pack with the runtime loader.
+* Data layout (`ux0:data/dqv/`, shared with `port/`): `lib/*.so`, `main.obb`, `assets/filelist.bin`, `pack/` (199 MB), `saves/` (DevInit save dir), `dqvn.log`, optional `trace.on`, `trace/`, `dqvn.cfg`.
+* Constants (paths, load addresses, 408x544 logical size, language, device info) are in `source/config.h`.
+
+## Layout and file ownership
+
+Work packages are the ones of `re/arch/05_PORTING_MAP.md` §3. **One owner per directory/file; headers are contracts** (change them with a note at the top of the header and tell the owner).
+`CMakeLists.txt` globs `source/**.c|cpp` (`CONFIGURE_DEPENDS`): adding a file under your directory needs no CMake edit.
+
+| path | owner | content |
+|---|---|---|
+| `include/miniunity.hpp`, `include/miniunity/{math,coroutine,object,assets,components,statics,engine}.hpp` | WP1 owns the file set; WP2 may extend `components.hpp`(Camera/Renderer/TextMesh) and `assets.hpp`(Shader/Font/RenderTexture) | the mini-Unity API (03_MINI_UNITY.md contract, split by owner) |
+| `source/engine/math.cpp object.cpp coroutine.cpp statics.cpp engine_core.cpp pack_glue.cpp stubs.cpp engine_internal.hpp` | **WP1** engine core | Transform/GameObject/lifecycle/Destroy, coroutine runner, Time/Screen/Input/Debug, `Resources` over the pack, stubs for colliders/Animation/Instantiate (TODO) |
+| `source/engine/renderer.cpp backend.hpp backend_vitagl.cpp shaders.cpp assets_gl.cpp` | **WP2** renderer | Camera/Renderer/Material/render loop, vitaGL backend (logical FBO, present, FFP draw), `ShaderDesc` table (FFP subset), Texture2D/RenderTexture GL glue |
+| `source/shaders/` (empty) | WP2 | CG programs (`*.cg`, 04_SHADERS §4) |
+| `source/native/` (`native_bridge`, `sdlib_bridge`, `packet_recorder`, `asset_manager`) | **WP3** | typed `so_symbol` bindings of libdq5core/libsdlib, trace recorder, NDK asset shim |
+| `source/platform/vita_input.*` | **WP3** | SceCtrl/touch -> pad bits, Unity touches, logical coordinates (06) |
+| `source/game/{GameMain,GameLoop,Global,Boot,MainLoop,NativeManager,TouchPad,Levels,Sound,Cleaner,ApplicationQuit}.*` | **WP3** | boot orchestration, frame loop, the C# glue classes (Sound and ApplicationQuit are mostly stubs) |
+| `source/game/{MenuPortSystem,MenuParts,MenuMessage}.*` (+ future MenuPort*, MeshMaker, eIndent, TapToStart, InputName, MenuPortItemTable...) | **WP4** UI | MenuPort mailbox, UI framework, 68 screens |
+| `source/game/{SceneCamera,BackColor,Fade,BillboardObject,Chara,Riseup,MeshChara,ParticleSystem}.*` | **WP5a** sprites/camera | |
+| `source/game/{FldObject,FbxObject}.*` (+ ChunkFile) | **WP5b** map models | |
+| `source/game/Field.*` (+ FieldSymbol, Volcano, BlinkMapSymbol) | **WP5c** world map | |
+| `source/game/{Capture,Spotlight,Sepia,NetConnectionStub}.*` (+ Endroll*, CgController, SlimeTouch*) | **WP6** effects | |
+| `source/game/DemoOverlay.*` | WP2 (dev aid) | copyright quad + colour clear; delete when the real UI draws |
+| `source/loader/`, `source/compat/`, `source/jni/`, `source/utils/`, `source/main.cpp`, `source/config.h`, `lib/` (except vitaGL) | **WP3** platform | so-loader, bionic<->newlib shims, FalsoJNI tables, logger |
+| `source/pack/dqv_pack.{h,c}` | converter owner | runtime pack loader (C99), identical to `tools/convert` output format |
+| `tools/convert/` | converter owner | pack writer + docs (copied from `../tools/convert`, the original stays there) |
+
+Header-first rule: a package's public API (`game/X.hpp`, `include/miniunity/*`) is committed with stub bodies before anyone depends on it; stub bodies call `DQV_STUB()`
+(`game/stub.hpp`), which logs `STUB <signature>` once - so the dqvn.log of any run lists the unimplemented API that the native side actually used.
+`NativeManager.cpp` already calls every WP5/WP6 entry point listed in 05 §3 "interfaces (2)".
+
+### Frame loop (game/GameLoop.cpp)
+
+`vita_input::Poll` -> `Engine::BeginFrame` -> `RunUpdate` (Start queue, `TouchPad.Update` (pad word), `MainLoop.Update` (`NativeManager.Update` = `GameUpdate`), then coroutines (Boot logos, `MainLoop.Start`))
+-> `RunLateUpdate` (`MenuPortSystem.LateUpdate` = `UnityRenderEvent(1)` first) -> `Render` (cameras by depth into the logical FBO) -> `Present` (centred blit, `vglSwapBuffers`, interval 2) -> `EndFrame` (deferred Destroy, deferred `LoadLevel`).
+Level builders (`game/Levels.cpp`) stand in for scene loading ("mainData": Main Camera + Boot; "dq5sp"/level0: MenuCamera + TouchPad, MainCamera + MainLoop; MPad meshes are not built).
+
+## Conventions (keep ports diffable against the C#)
+
+* Same class, member and method names as the C# (`NativeManager::cmd_fld_load`, `Chara::SetPattern`, `m_fld`, `s_camera_pos`...), same static/instance split, same control flow; the C# file is the spec and is named in the header comment of every ported file
+  (`re/cs_out/Assembly-CSharp/<Class>.cs`). **Never improve game logic**: the native core expects the exact C# reaction (frame counts, flag bits, message formats).
+* C# -> C++: properties are public fields (`localPosition`, `layer`, `enabled`, `color`) except where Unity computes (`position()/setPosition()`, `rotation()`, `eulerAngles()`);
+  `null` -> `nullptr`; `List<T>` -> `std::vector`; `IEnumerator` -> `Coroutine` (`yield return 0` -> `co_yield 0`, `WaitForSeconds` -> `co_yield WaitForSeconds{s}`);
+  `Debug.Log` -> `Debug::Log(fmt, ...)`; `Object.Destroy` is deferred to the end of the frame.
+  Full table in the header comment of `include/miniunity/object.hpp`; Unity 4.7 semantics that the game relies on: 03_MINI_UNITY.md §2.
+* Header-first stubs never silently succeed on semantic APIs that return data; they return neutral values and log once.
+* Everything runs on **one** thread (the game thread, 4 MiB stack); libsdlib's update thread and the OpenSL callback are the only others. GL only on the game thread.
+  Do not cache GL state across `UnityRenderEvent` (it binds its own texture): the backend re-binds and sets full state in every draw.
+* Native packet arrays (`NativeManager`, `MenuPortSystem`, `ParticleSystem`) are file-static and never freed: libdq5core keeps raw pointers.
+* Floats crossing into libsdlib (`SdLib::SoundCtrl_SetVolume`...) go through softfp trampolines (`loader/softfp_wrappers.hpp`); libdq5core's entry points take only ints/pointers (called directly).
+* Commit messages end with a blank line and the Co-Authored-By trailer; never commit game binaries, the pack or build dirs (`.gitignore`).
+
+## Open problems / next steps
+
+* WP3: real `Sound` (banks, BGM/SE lists, `Sound.SystemUpdate`), `ApplicationQuit` dialog (sceMsgDialog), pointer cursor (Select) + the ePadState/ray machinery for MenuPort buttons, `--replay` of `.pkt` traces, config file (confirm=circle, layout), Global.Flag gating tests with real fades.
+* WP1: prefab `Instantiate` (pack prefab -> GameObject tree incl. `scene/level0`), Material/Mesh/Font/AnimClip loading, Animation + skinning, colliders, `Resources.UnloadUnusedAssets`.
+* WP2: CG programs for the shaders that are not FFP (fld_*, Sepia, Spotlight, ButtonGray/Reverse, ImdShade), TextMesh/Font, A8 texture `GL_ALPHA` behaviour in vitaGL, `Camera.Render`/RenderTexture/OnRenderImage, depth-sorting details; vitaGL FBO texture orientation is currently correct (verified by the upright copyright text).
+* `vglInitExtended` returns GL_TRUE only when the resolution had to be reduced (it is *not* a success flag) - do not check it.
+* Audio threads: vitasdk OpenSLES callback stack (0x10000) vs Vorbis decoding in `CoreAudioOutCallback` is untested; fallback = option B of REPORT_RUNTIME (own audio thread).
+* The memory budget is untested beyond the boot: newlib heap 128 MiB (`DQV_HEAP_MB`), vitaGL takes the rest minus 6 MiB; textures are uploaded eagerly (no unload yet).
+* Real hardware untested (kubridge + libshacccg not needed so far: only fixed-function GL is used).
