@@ -8,6 +8,7 @@
 #include "game/BackColor.hpp"
 #include "game/Capture.hpp"
 #include "game/Endroll.hpp"
+#include "game/MenuParts.hpp"
 #include "game/SceneCamera.hpp"
 #include "game/SlimeTouch.hpp"
 #include "game/Fade.hpp"
@@ -140,6 +141,7 @@ void Create() {
   FxQuad("logo", 0, 0, -H * 0.25f, W * 0.8f, W * 0.8f * 0.33f, "Custom/Picture", Resources::Load<Texture>("boot/sqex"), Color::white);
 
   SceneCamera::SystemInit();                             // DSSA ortho camera (layer 11: Endroll, SlimeTouch)
+  MenuParts::SystemInit();                               // shader/font statics (Endroll uses l_fontShader)
   Fade::SystemInit();
   Capture::SystemInit();
   (new GameObject("FxDriver"))->AddComponent<FxDriver>();
