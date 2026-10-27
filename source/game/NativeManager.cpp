@@ -37,6 +37,7 @@ const char* NativeManager::m_string[32];
 int NativeManager::m_input_offset = 0, NativeManager::m_output_offset = 0, NativeManager::m_float_offset = 0;
 int NativeManager::m_camera_mode = 0, NativeManager::m_camera_flag = 0, NativeManager::m_fld_etc = -1;
 bool NativeManager::m_fld_load = false;
+std::string NativeManager::s_sceneName = "(title)";
 std::list<int> NativeManager::m_anim_list;
 FldObject NativeManager::m_fld;
 Chara* NativeManager::m_chara[40];
@@ -79,6 +80,7 @@ void NativeManager::cmd_fld_load() {
   CharaTerm();
   std::string text = std::string("map/") + (GetString(num & 0xFF) ? GetString(num & 0xFF) : "");
   Debug::Log("map_name = [%s] : %d", text.c_str(), num2);
+  s_sceneName = text;
   if (m_fld_load) m_fld.Term();
   m_anim_list.clear();
   m_fld.Load(text);
@@ -99,6 +101,7 @@ void NativeManager::cmd_fld_etc() {
 void NativeManager::cmd_field_load() {
   int num = GetInt();
   Debug::Log("cmd_field_load(%d)", num);
+  s_sceneName = num > 0 ? "worldmap" : s_sceneName;
   if (num > 0) {
     if (m_fld_load) { m_fld_load = false; m_fld.Term(); }
     if (m_camera_mode != 0) { m_camera_mode = 0; Global::InitCamera(0); }

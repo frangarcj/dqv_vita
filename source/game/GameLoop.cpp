@@ -7,6 +7,8 @@
 #include <vector>
 #include <psp2/kernel/clib.h>
 #include "config.h"
+#include <chrono>
+#include <string>
 #include "game/DemoOverlay.hpp"
 #include "game/FldTest.hpp"
 #include "game/Layout.hpp"
@@ -65,6 +67,8 @@ int dqv_game_run() {
 
   perf::LogMemory("boot");
   unsigned frame = 0;
+  std::string perfScene = NativeManager::s_sceneName; double perfSum = 0; unsigned perfN = 0; double perfWorst = 0;
+  auto perfLast = std::chrono::steady_clock::now();
   while (!Application::quitRequested) {
     // battle_speed=1..4 (cfg): during battles (battle stage loaded) run the whole frame (GameUpdate, coroutines, MenuPort, fades) N times per displayed frame,
     // like DQIV-Recompiled's battleBoost: the extra iterations skip Render/Present (no vsync wait) and advance Time by 1/30 s each so time-based host effects stay in step.
@@ -86,6 +90,14 @@ int dqv_game_run() {
     Engine::EndFrame();
     perf::Begin(perf::S_PACE); vita_platform::PaceFrame(); perf::End(perf::S_PACE);
     ++frame;
+    {                                                  // per-scene frame time (perf log): flushed when the scene changes and at quit
+      auto now = std::chrono::steady_clock::now(); double ms = std::chrono::duration<double, std::milli>(now - perfLast).count(); perfLast = now;
+      if (NativeManager::s_sceneName != perfScene) {
+        if (perfN) l_info("PERF scene %s: %u frames  avg %.1f ms (%.1f Hz), worst %.0f ms", perfScene.c_str(), perfN, perfSum / perfN, 1000.0 * perfN / perfSum, perfWorst);
+        perfScene = NativeManager::s_sceneName; perfSum = 0; perfN = 0; perfWorst = 0;
+      }
+      perfSum += ms; perfN++; if (ms > perfWorst) perfWorst = ms;
+    }
     perf::FrameEnd(frame);
     if ((frame % 60) == 0) Resources::EnforceTextureBudget((size_t)DQV_TEX_BUDGET_MB * 1024 * 1024);
     for (unsigned sf : g_shotFrames)
@@ -95,7 +107,8 @@ int dqv_game_run() {
       l_info("frame %u (%.1f s): %u frames in window, avg %.1f ms (%.1f Hz), worst %.1f ms", frame, Time::time, ps.frames, ps.avgMs, ps.avgMs > 0 ? 1000.f / ps.avgMs : 0.f, ps.maxMs);
     }
   }
-  l_info("quit requested after %u frames", frame);
+  if (perfN) l_info("PERF scene %s: %u frames  avg %.1f ms (%.1f Hz), worst %.0f ms", perfScene.c_str(), perfN, perfSum / perfN, 1000.0 * perfN / perfSum, perfWorst);
+  l_info("quit requested after %u frames (scene %s)", frame, perfScene.c_str());
   Sound::SystemQuit();                                 // MainLoop.OnApplicationQuit
   Engine::Shutdown();
   return 0;
