@@ -368,11 +368,16 @@ jboolean jstr_utf8_to_utf16(JavaString * jstr) {
     return JNI_TRUE;
 }
 
-va_list _AtoV(int dummy, ...) {
-    va_list args1;
-    va_start(args1, dummy);
-    va_list args2;
-    va_copy(args2, args1);
-    va_end(args1);
-    return args2;
+/* Convert a jvalue array (CallXxxMethodA) into a va_list that the name-keyed implementations can va_arg().
+ * The signature is not known here: every jvalue slot is flattened to ONE 32-bit word (ints, booleans, floats
+ * bits, object references); callees only read as many words as their own signature has. 64-bit args (long,
+ * double) are not supported by the A form. The buffer is thread-local and valid until the next call. */
+va_list _AtoV(int dummy, const jvalue *args) {
+    static __thread uint32_t buf[16];
+    (void)dummy;
+    for (int i = 0; i < 16; i++) buf[i] = args ? *(const uint32_t *)((const char *)args + 8 * i) : 0;
+    va_list r;
+    memset(&r, 0, sizeof(r));
+    *(void **)&r = buf;       /* ARM EABI: va_list == struct { void *__ap; } */
+    return r;
 }

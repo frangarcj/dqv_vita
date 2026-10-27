@@ -315,6 +315,51 @@ static jobject new_fake(jmethodID id, va_list a) { return FAKE_OBJ; }          /
  * NULL (=> FalsoJNI abort()).  The game never uses WWW, but the ids must exist. */
 static jboolean isAlive(jmethodID id, va_list a) { return JNI_FALSE; }
 
+/* ---- reflection: UnityEngine.AndroidJavaObject resolves ids through Java reflection (java.lang.Class.forName,
+ * ReflectionHelper.getConstructorID/getMethodID/getFieldID) and then AndroidJNI.FromReflectedMethod/Field.
+ * FalsoJNI ids are name-keyed, so the "reflected" objects are just jstrings carrying the name (constructors:
+ * "<init>\x01<class>"); FromReflectedMethod/Field (dqv_java_init) turn them back into FalsoJNI ids. ---- */
+static int is_class_name_ptr(const void *p) {
+    uintptr_t v = (uintptr_t)p;
+    return v > 0x10000 && v != 0x42424242 && v != 0x69696969;
+}
+static jobject forName_(jmethodID id, va_list a)             { return FAKE_OBJ; }              /* Class.forName(name[, init, loader]) */
+static jobject newProxyInstance_(jmethodID id, va_list a)    { return FAKE_OBJ; }
+static jobject getConstructorID_(jmethodID id, va_list a) {   /* (Class, String sig) */
+    jclass c = va_arg(a, jclass);
+    char b[512];
+    snprintf(b, sizeof b, "<init>\x01%s", is_class_name_ptr(c) ? (const char *)c : "unknown");
+    return jstr(b);
+}
+static jobject getMethodID_(jmethodID id, va_list a) {         /* (Class, String name, String sig, boolean static) */
+    char b[256];
+    jclass c = va_arg(a, jclass);
+    jstring n = va_arg(a, jstring);
+    argstr(n, b, sizeof b);
+    jobject r = jstr(b);
+    fjni_logv_info("[dqv] ReflectionHelper.getMethodID(cls=%p \"%s\", name=%p \"%s\") -> %p", c, is_class_name_ptr(c) ? (const char *)c : "?", n, b, r);
+    return r;
+}
+static jobject getFieldID_(jmethodID id, va_list a) { return getMethodID_(id, a); }
+
+static jmethodID dqv_FromReflectedMethod(JNIEnv *env, jobject m) {
+    char b[512];
+    fjni_logv_info("[dqv] FromReflectedMethod(%p)", m);
+    if (!m || (uintptr_t)m < 0x80000000u) return NULL;
+    argstr((jstring)m, b, sizeof b);
+    char *sep = strchr(b, '\x01');
+    jmethodID r;
+    if (sep) { *sep = 0; r = jni->GetMethodID(env, (jclass)(sep + 1), b, ""); }
+    else     r = jni->GetMethodID(env, (jclass)"java/lang/Object", b, "");
+    fjni_logv_info("[dqv] FromReflectedMethod(\"%s\") -> %d", b, (int)r);
+    return r;
+}
+static jfieldID dqv_FromReflectedField(JNIEnv *env, jobject f) {
+    char b[256];
+    argstr((jstring)f, b, sizeof b);
+    return jni->GetFieldID(env, (jclass)"java/lang/Object", b, "");
+}
+
 /* ================================================================================================
  *  Method tables
  * ============================================================================================== */
@@ -350,7 +395,8 @@ enum {
     M_getDeviceIds, M_getDevice, M_getName, M_getDescriptor, M_getMotionRange, M_getMotionRanges, M_iterator, M_next,
     M_getCharacters, M_axisToString, M_getDefault, M_getISO3Language, M_toString,
     M_getExpansionFilePath, M_getSelectedAccountName, M_getAuthToken, M_sqmk_init_obj, M_WWW_init,
-    M_join = 480, M_isAlive
+    M_join = 480, M_isAlive,
+    M_forName = 490, M_getConstructorID, M_getMethodID_refl, M_getFieldID_refl, M_newProxyInstance
 };
 
 NameToMethodID nameToMethodId[] = {
@@ -522,6 +568,13 @@ NameToMethodID nameToMethodId[] = {
     { M_WWW_init,               "com/unity3d/player/WWW/<init>", METHOD_TYPE_OBJECT },
     { M_join,                   "join",                   METHOD_TYPE_VOID },
     { M_isAlive,                "isAlive",                METHOD_TYPE_BOOLEAN },
+
+    /* ---- java.lang.Class / com.unity3d.player.ReflectionHelper (C# AndroidJavaObject/AndroidJavaClass machinery) ---- */
+    { M_forName,                "forName",                METHOD_TYPE_OBJECT },
+    { M_getConstructorID,       "getConstructorID",       METHOD_TYPE_OBJECT },
+    { M_getMethodID_refl,       "getMethodID",            METHOD_TYPE_OBJECT },
+    { M_getFieldID_refl,        "getFieldID",             METHOD_TYPE_OBJECT },
+    { M_newProxyInstance,       "newProxyInstance",       METHOD_TYPE_OBJECT },
 };
 
 MethodsBoolean methodsBoolean[] = {
@@ -571,6 +624,8 @@ MethodsLong methodsLong[] = {
     { M_getExpansionFileSize, j_zero },
 };
 MethodsObject methodsObject[] = {
+    { M_forName, forName_ }, { M_getConstructorID, getConstructorID_ }, { M_getMethodID_refl, getMethodID_ },
+    { M_getFieldID_refl, getFieldID_ }, { M_newProxyInstance, newProxyInstance_ },
     { M_initCamera, initCamera }, { M_getIntent, getIntent }, { M_getExtras, getExtras },
     { M_getContentResolver, getContentResolver }, { M_getSharedPreferences, getSharedPreferences },
     { M_getSystemService, getSystemService }, { M_getPackageName, getPackageName },
@@ -765,6 +820,8 @@ void dqv_java_init(void) {
     set_obj_field(F_m_internalUserDataPath, ANDROID_FILES_DIR);
     for (size_t i = 0; i < sizeof(fieldsInt) / sizeof(fieldsInt[0]); i++)
         if (fieldsInt[i].id == F_m_result) g_m_result = &fieldsInt[i].value;
+    _jni->FromReflectedMethod = dqv_FromReflectedMethod;
+    _jni->FromReflectedField = dqv_FromReflectedField;
     orig_DeleteGlobalRef = _jni->DeleteGlobalRef;
     _jni->DeleteGlobalRef = dqv_DeleteGlobalRef;
 }

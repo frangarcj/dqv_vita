@@ -123,6 +123,16 @@ void AInputQueue_finishEvent(AInputQueue* queue, AInputEvent* event, int handled
     if (event) free(event);
 }
 
+/* [non-standard] true if at least one event is pending (lets the port emulate ALooper without epoll) */
+int AInputQueue_hasEvents(AInputQueue* queue) {
+    if (!queue) return 0;
+    auto * q = reinterpret_cast<inputQueue *>(queue);
+    pthread_mutex_lock(&q->mLock);
+    int r = !q->mPendingEvents.empty();
+    pthread_mutex_unlock(&q->mLock);
+    return r;
+}
+
 void AInputQueue_enqueueEvent(AInputQueue* queue, AInputEvent* event) {
     if (!queue || !event) return;
     auto * q = reinterpret_cast<inputQueue *>(queue);

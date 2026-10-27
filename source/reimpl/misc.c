@@ -141,6 +141,67 @@ void *ANativeActivity_getInputQueue_soloader(void) {
     return q;
 }
 
+/* epoll trace (libmono's socket/async io thread uses epoll_*; FalsoNDK emulates them) */
+#include <falso_ndk/PseudoEpoll.h>
+int epoll_create_soloader(int size) {
+    int r = pseudo_epoll_create(size);
+    l_info("epoll_create(%d) -> %d (thread 0x%x caller %p)", size, r, (unsigned)sceKernelGetThreadId(), __builtin_return_address(0));
+    return r;
+}
+int epoll_ctl_soloader(int epfd, int op, int fd, void *ev_) {
+    struct pseudo_epoll_event *ev = ev_;
+    int r = pseudo_epoll_ctl(epfd, op, fd, ev);
+    l_info("epoll_ctl(%d, op=%d, fd=%d, ev=0x%x) -> %d (thread 0x%x caller %p)", epfd, op, fd, ev ? ev->events : 0, r, (unsigned)sceKernelGetThreadId(), __builtin_return_address(0));
+    return r;
+}
+int epoll_wait_soloader(int epfd, void *evs, int maxevents, int timeout) {
+    l_info("epoll_wait(%d, max=%d, timeout=%d) (thread 0x%x caller %p)", epfd, maxevents, timeout, (unsigned)sceKernelGetThreadId(), __builtin_return_address(0));
+    int r = pseudo_epoll_wait(epfd, evs, maxevents, timeout);
+    l_info("epoll_wait(%d) -> %d (thread 0x%x)", epfd, r, (unsigned)sceKernelGetThreadId());
+    return r;
+}
+
+/* AInputQueue_getEvent trace: libunity's input pump */
+int32_t AInputQueue_getEvent_soloader(AInputQueue *q, AInputEvent **ev) {
+    static volatile unsigned n;
+    int32_t r = AInputQueue_getEvent(q, ev);
+    if (n < 6 || n % 5000 == 0) l_debug("AInputQueue_getEvent(%p) -> %d ev=%p [call #%u, caller %p]", q, r, ev ? *ev : NULL, n, __builtin_return_address(0));
+    n++;
+    return r;
+}
+
+/* Minimal ALooper for libunity's input pump (FUN_003f32bc): the only fd ever attached is the AInputQueue.
+ * FalsoNDK's epoll based looper never returned from pollAll(0) in the first nativeRender (spins in
+ * pseudo_epoll_wait), so emulate it: pollAll returns the attached ident when the queue has events, else
+ * ALOOPER_POLL_TIMEOUT (after sleeping `timeout` ms). */
+static int   g_in_ident = -1;
+static void *g_in_data;
+static AInputQueue *g_in_queue;
+
+void AInputQueue_attachLooper_soloader(AInputQueue *queue, void *looper, int ident, void *cb, void *data) {
+    (void)looper; (void)cb;
+    g_in_queue = queue; g_in_ident = ident; g_in_data = data;
+    l_info("AInputQueue_attachLooper(queue=%p, ident=%d, cb=%p, data=%p)", queue, ident, cb, data);
+}
+void AInputQueue_detachLooper_soloader(AInputQueue *queue) { (void)queue; g_in_queue = NULL; }
+
+int ALooper_pollAll_soloader(int timeout, int *outFd, int *outEvents, void **outData) {
+    static unsigned n;
+    if (g_in_queue && AInputQueue_hasEvents(g_in_queue)) {
+        if (outFd) *outFd = 0;
+        if (outEvents) *outEvents = 1;
+        if (outData) *outData = g_in_data;
+        return g_in_ident;
+    }
+    if (n++ < 3) l_debug("ALooper_pollAll(timeout=%d) -> timeout (queue %p)", timeout, (void *)g_in_queue);
+    if (timeout > 0) vsig_usleep((unsigned)timeout * 1000u);
+    else if (timeout < 0) vsig_usleep(10000);
+    if (outFd) *outFd = 0;
+    if (outEvents) *outEvents = 0;
+    if (outData) *outData = NULL;
+    return -3;   /* ALOOPER_POLL_TIMEOUT */
+}
+
 /* ANativeWindow: one global fake window (the surface is the Vita screen). */
 void *ANativeWindow_fromSurface_soloader(void *env, void *surface) {
     static ANativeWindow *win;

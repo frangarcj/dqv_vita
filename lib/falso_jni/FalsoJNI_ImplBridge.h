@@ -152,7 +152,7 @@ jboolean jstr_utf8_to_utf16(JavaString * jstr);
  * Helper macros / functions
  */
 
-va_list _AtoV(int dummy, ...);
+va_list _AtoV(int dummy, const jvalue *args);
 
 #define getFieldValueById(jtype, fieldtype, containertype, container, containersize, id, defaultval) ({ \
   for (int i = 0; i < nameToFieldId_size() / sizeof(NameToFieldID); i++) { \

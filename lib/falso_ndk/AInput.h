@@ -722,6 +722,9 @@ typedef struct AInputQueue AInputQueue;
  */
 AInputQueue *AInputQueue_create();
 
+/** [Non-Standard]: 1 if an event is pending in the queue */
+int AInputQueue_hasEvents(AInputQueue* queue);
+
 /**
  * [Non-Standard]: Enqueue new input event
  */

@@ -210,7 +210,7 @@ static int env_find(const char *name, size_t n) {
 
 char *getenv_soloader(const char * var) {
     int i = env_find(var, strlen(var));
-    if (i < 0) { l_debug("getenv(\"%s\"): unset", var); return NULL; }
+    if (i < 0) { if (strncmp(var, "MONO_VERBOSE", 12) && strncmp(var, "GC_", 3)) l_debug("getenv(\"%s\"): unset", var); return NULL; }
     return env_storage[i] + strlen(var) + 1;
 }
 

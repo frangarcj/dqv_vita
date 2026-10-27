@@ -27,6 +27,7 @@
 
 #include "config.h"
 #include "utils/logger.h"
+#include "reimpl/vsig.h"
 #include "utils/utils.h"
 
 char __sF_fake[3 * BIONIC_FILE_SIZE];
@@ -165,16 +166,32 @@ int open_soloader(const char *path_in, int oflag, ...) {
 static volatile int g_fndk_in_use;
 
 int close_soloader(int fd) {
+    static volatile unsigned long long ccalls;
+    if (++ccalls % 20000 == 1 && ccalls > 1) l_warn("close(fd=%d) call #%llu caller %p", fd, ccalls, __builtin_return_address(0));
     int ret = g_fndk_in_use ? fndk_close(fd) : close(fd);
     l_debug("close(%i): %i", fd, ret);
     return ret;
 }
 
+/* progress meter: total bytes / calls read through read(), logged every 4 MiB */
+static volatile uint64_t g_read_total, g_read_calls, g_read_next = 4u << 20;
+
 ssize_t read_soloader(int fd, void *buf, size_t n) {
-    return g_fndk_in_use ? fndk_read(fd, buf, n) : read(fd, buf, n);
+    VSIG_POLL();
+    ssize_t r = g_fndk_in_use ? fndk_read(fd, buf, n) : read(fd, buf, n);
+    g_read_calls++;
+    if (r > 0) g_read_total += r;
+    if (r <= 0 && (g_read_calls % 20000) == 1) l_warn("read(fd=%d, n=%u) = %d errno=%d (call #%llu, caller %p)", fd, (unsigned)n, (int)r, errno, (unsigned long long)g_read_calls, __builtin_return_address(0));
+    if (g_read_total >= g_read_next) {
+        g_read_next += 4u << 20;
+        l_info("read(): %llu MiB in %llu calls so far (last fd=%d n=%u)", (unsigned long long)(g_read_total >> 20), (unsigned long long)g_read_calls, fd, (unsigned)n);
+    }
+    return r;
 }
 
 ssize_t write_soloader(int fd, const void *buf, size_t n) {
+    static volatile unsigned long long wcalls;
+    if (++wcalls % 20000 == 1 && fd != 1 && fd != 2) l_warn("write(fd=%d, n=%u) call #%llu caller %p", fd, (unsigned)n, wcalls, __builtin_return_address(0));
     if (fd == 1 || fd == 2) {
         sceClibPrintf("%.*s", (int)n, (const char *)buf);
         return n;

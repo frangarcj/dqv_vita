@@ -386,7 +386,9 @@ static int vsig_wait_sema(SceUID sema, int64_t timeout_us) {
     vt_t *t = vt_self();
     if (!t || !t->gc) {
         SceUInt32 to = (SceUInt32)timeout_us;
-        return sceKernelWaitSema(sema, 1, timeout_us < 0 ? NULL : &to) >= 0 ? 0 : -1;
+        int r = sceKernelWaitSema(sema, 1, timeout_us < 0 ? NULL : &to);
+        if (r >= 0) return 0;
+        return r == (int)SCE_KERNEL_ERROR_WAIT_TIMEOUT ? -1 : -2;
     }
     uint64_t deadline = timeout_us < 0 ? 0 : now_us() + (uint64_t)timeout_us;
     uint64_t any_since = 0;     /* when this wait first saw a signal pending somewhere (stop-the-world in progress) */
@@ -405,6 +407,10 @@ static int vsig_wait_sema(SceUID sema, int64_t timeout_us) {
         }
         int r = sceKernelWaitSema(sema, 1, &slice);
         if (r >= 0) return 0;
+        if (r != (int)SCE_KERNEL_ERROR_WAIT_TIMEOUT) {      /* invalid/deleted semaphore: do not spin on the error */
+            l_warn("sem wait on 0x%x failed: 0x%08x (caller %p)", (unsigned)sema, (unsigned)r, __builtin_return_address(0));
+            return -2;
+        }
         vsig_poll();                      /* timeout slice: run handlers (this is where SIG_SUSPEND gets served) */
     }
 }
@@ -429,9 +435,10 @@ int sem_trywait_soloader(int *s) {
 }
 int sem_wait_soloader(int *s) {
     vsig_poll();
-    int64_t slow_log = 0;
-    (void)slow_log;
-    return vsig_wait_sema(*s, -1) == 0 ? 0 : -1;
+    int r = vsig_wait_sema(*s, -1);
+    if (r == 0) return 0;
+    errno = EINVAL;
+    return -1;
 }
 int sem_timedwait_soloader(int *s, const struct timespec *abs) {
     vsig_poll();
@@ -439,8 +446,9 @@ int sem_timedwait_soloader(int *s, const struct timespec *abs) {
     int64_t target = (int64_t)abs->tv_sec * 1000000 + abs->tv_nsec / 1000;   /* CLOCK_REALTIME */
     int64_t rem = target - (int64_t)now_us();
     if (rem < 0) rem = 0;
-    if (vsig_wait_sema(*s, rem) == 0) return 0;
-    errno = ETIMEDOUT; return -1;
+    int r = vsig_wait_sema(*s, rem);
+    if (r == 0) return 0;
+    errno = r == -2 ? EINVAL : ETIMEDOUT; return -1;
 }
 
 /* mutex / cond helpers for libgc threads. `m`/`c` are the REAL newlib objects (port: x->real_ptr). */

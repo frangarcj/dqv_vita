@@ -47,6 +47,13 @@ void ANativeWindow_acquire_soloader(void *window);
 void ANativeWindow_release_soloader(void *window);
 void *ANativeActivity_getInputQueue_soloader(void);
 int sched_yield_soloader(void);
+int epoll_create_soloader(int size);
+int epoll_ctl_soloader(int epfd, int op, int fd, void *ev);
+int epoll_wait_soloader(int epfd, void *evs, int maxevents, int timeout);
+int32_t AInputQueue_getEvent_soloader(void *q, void **ev);
+int ALooper_pollAll_soloader(int timeout, int *outFd, int *outEvents, void **outData);
+void AInputQueue_attachLooper_soloader(void *queue, void *looper, int ident, void *cb, void *data);
+void AInputQueue_detachLooper_soloader(void *queue);
 int gettimeofday_soloader(void *tv, void *tz);
 void *pthread_getspecific_soloader(pthread_key_t key);
 

@@ -7,9 +7,22 @@ loaded modules and our own libc/libm/EGL/GLES2/OpenSLES/NDK layer (`source/dynli
 constructors and `JNI_OnLoad` of every module through [FalsoJNI](lib/falso_jni).
 Same toolchain/idioms as the He-Man port (standard hardfp VitaSDK, softfp wrappers through C++ `WRAP()`).
 
-Status: **skeleton** -- everything loads, links (0 unresolved imports), constructors run, JNI_OnLoad of
-all modules returns, log ends with `SKELETON OK`. Unity/Mono boot, JNI, data (APK/OBB), GL, audio, input
-are stubs/TODOs owned by other work items (grep `TODO(`).
+Status (Vita3K): loads the 7 libs, runs ctors + all JNI_OnLoad, runs UnityPlayer's Java boot sequence
+(`java.c`: nativeFile(apk), nativeFile(obb), initJni, ..., nativeResume) and then `nativeRender()` on the 16 MiB
+"UnityMain" thread (`unity_boot.c`). `nativeRender #0` boots Mono (mono_jit_init, mscorlib/System/UnityEngine
+from base.apk), creates the EGL/GLES2 context through vitaGL and compiles Unity's built-in shaders;
+see "Debugging notes" for where the boot currently stops. Portrait game: 306x544 surface centred in 960x544.
+
+## Debugging notes
+- `tools/br.sh [secs] [shots]`: build + run in Vita3K; `tools/sym.py 0x81xxxxxx`: map eboot addresses of Vita3K
+  thread dumps (`VITA3K_THREAD_DUMP=...`) to symbols. libs of the game: address - text base from `dqv.log`
+  ("loaded libX text=...") = file offset (Ghidra = +0x10000).
+- Emulated signals / GC stop-the-world: `source/reimpl/vsig.c` (see re/REPORT_MONO.md); the 2 s watchdog dumps the
+  thread table (`vsig thread table`) when a signal stays pending while a libgc thread waits.
+- Heap: 336 MiB newlib heap made RWX at boot (`main.c`), mmap == memalign (`reimpl/mem.c`).
+- GL: `reimpl/egl.c` wraps the vitaGL calls that need game-rectangle offsets / sanitising (uniform locations are
+  small ids, glGetString is curated, ES3 contexts are refused so Unity uses its ES2 path).
+- CMake: `-DDQV_TRACE_IO=ON` logs fread/fseek/inflate.
 
 ## Build
 
