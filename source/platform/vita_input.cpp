@@ -230,7 +230,7 @@ static void FeedTouch(const Sample* smp, int n) {
   Input::touchCount = 0;
   Touch& t = Input::touches[0];
   float dt = Time::deltaTime;
-  const float tapSlop = 8.f * (float)DQV_LOGICAL_W / 450.f;       // TouchPad.s_AnyThreshold = 8 UI units (450 units across the surface)
+  const float tapSlop = 8.f * (float)DQV_UI_W / 450.f;       // TouchPad.s_AnyThreshold = 8 UI units (450 units across the surface)
   if (g_pendingEnd) {                      // second half of a sub-frame tap
     g_pendingEnd = false; g_active = false;
     t.phase = TouchPhase::Ended; t.position = g_pos; t.deltaPosition = Vector2(); t.deltaTime = dt; t.tapCount = 1; Input::touchCount = 1;

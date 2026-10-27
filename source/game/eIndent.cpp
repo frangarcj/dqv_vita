@@ -1,4 +1,5 @@
 // game/eIndent.cpp -- OWNER: WP4a.  C# source: re/cs_out/Assembly-CSharp/eIndent.cs
+#include "game/Layout.hpp"
 #include "game/eIndent.hpp"
 #include "game/MeshMaker.hpp"
 
@@ -7,7 +8,7 @@ namespace eIndent {
 float SCREEN_HALF_HEIGHT = 0.f, SCREEN_HEIGHT = 0.f;
 
 void Init() {
-  SCREEN_HALF_HEIGHT = 225.f * (1.f / Camera::main()->aspect());
+  SCREEN_HALF_HEIGHT = 225.f * (1.f / Layout::Aspect(Camera::main()->aspect()));
   SCREEN_HEIGHT = SCREEN_HALF_HEIGHT * 2.f;
 }
 

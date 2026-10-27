@@ -1,4 +1,5 @@
 // game/Capture.cpp -- OWNER: WP6. Line-by-line port of Capture.cs (see Capture.hpp).
+#include "game/Layout.hpp"
 #include "game/Capture.hpp"
 
 #include <cmath>
@@ -96,7 +97,7 @@ Coroutine Capture::StartCo() {
   MeshRenderer* mr = gameObject->AddComponent<MeshRenderer>();
   Material* ma[2];
   l_mesh = gameObject->AddComponent<MeshFilter>()->mesh();
-  m_divY = (int)(32.f * (1.f / MainLoop::m_camera->aspect()));
+  m_divY = (int)(32.f * (1.f / Layout::Aspect(MainLoop::m_camera->aspect())));
   l_doFunc = DummyFunc();
   l_bCapture = false;
   gameObject->layer = 8;

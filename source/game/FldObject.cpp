@@ -7,6 +7,7 @@
 //  * Material.renderQueue == 3000 is tested on the effective queue (custom queue, else the shader's default),
 //  * `mesh` reads use sharedMesh (no per-model instance copy of the mesh just to look at colours / vertices),
 //  * Material / Mesh pointers kept across frames are checked with engine::IsLive() before use (instances can be swept after UnloadUnusedAssets).
+#include "game/Layout.hpp"
 #include "game/FldObject.hpp"
 
 #include <algorithm>
@@ -494,7 +495,7 @@ void FldObject::FixProblems(int mapId) {
   }
   case 707: case 708: case 709: {
     Camera* cam = Camera::main();
-    if (cam) m_root_obj->transform->Translate(0.f, -10.24f * (cam->aspect() - 0.5625f), 0.f);
+    if (cam) m_root_obj->transform->Translate(0.f, -10.24f * (Layout::Aspect(cam->aspect()) - 0.5625f), 0.f);
     break;
   }
   }

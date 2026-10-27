@@ -1,5 +1,6 @@
 // game/Field.cpp -- OWNER: WP5c.  Port of Field.cs (world map grid + symbols).  FieldSet() is the native libdq5core function (PowerVR half-texel bias chosen by the
 // deviceInfo given to DevInit): it fills the 4000 UVs (4 per quad, 25 quads per row).
+#include "game/Layout.hpp"
 #include "game/Field.hpp"
 
 #include <algorithm>
@@ -43,7 +44,10 @@ void Field::Init() {
   GameObject* camGo = new GameObject("FieldCamera");
   m_camera = camGo->AddComponent<Camera>();
   m_camera->orthographic = true;
-  m_orthoOriginalSize = 128.f / m_camera->aspect();
+  m_camera->rect = Layout::WorldRect();
+  m_orthoOriginalSize = 128.f / Layout::Aspect(m_camera->aspect());
+  if (Layout::kLandscape && !Layout::Naive())      // native FieldData::drawBlock always sends 21 x 33 tiles (336 x 528 units): never show more than ~300 units across
+    m_orthoOriginalSize = std::min(m_orthoOriginalSize, 150.f / m_camera->aspect());
   m_camera->orthographicSize = m_orthoOriginalSize;
   m_camera->cullingMask = 512;
   m_camera->nearClipPlane = 1.f;

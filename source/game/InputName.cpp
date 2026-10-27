@@ -1,4 +1,5 @@
 // game/InputName.cpp -- OWNER: WP4b.  Port of InputName.cs (see InputName.hpp).
+#include "game/Layout.hpp"
 #include "game/InputName.hpp"
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
@@ -309,7 +310,7 @@ void InputName::SetMode(int mode) {
 }
 
 void InputName::Setup(UnityOBJList& uol) {
-  float aspect = Camera::main()->aspect();
+  float aspect = Layout::Aspect(Camera::main()->aspect());
   float num = 1.7777778f * aspect;
   float num2 = 578.5f - eIndent::SCREEN_HALF_HEIGHT;
   float z = 178.5f - eIndent::SCREEN_HALF_HEIGHT;
@@ -323,6 +324,7 @@ void InputName::Setup(UnityOBJList& uol) {
   transform()->Rotate(90.f, 0.f, 0.f);
   m_cam = gameObject->AddComponent<Camera>();
   m_cam->orthographic = true;
+  m_cam->rect = Layout::UiRect();
   float num5 = (m_cam->orthographicSize = 225.f * (1.f / aspect));
   m_cam->cullingMask = 1024;
   m_cam->depth = 2.f;

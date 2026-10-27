@@ -3,6 +3,7 @@
 #include "game/SceneCamera.hpp"
 #include "game/Chara.hpp"
 #include "game/MainLoop.hpp"
+#include "game/Layout.hpp"
 #include "utils/logger.h"
 
 #include <algorithm>
@@ -17,6 +18,7 @@ GameObject* SceneCamera::s_clearPlane = nullptr;
 Camera* SceneCamera::s_DSSAOrthoCamera = nullptr;
 static Camera* l_camera = nullptr;
 static bool l_bCalcProjection = false;
+static float l_sceneH = 1.f;          // landscape: fraction of the surface height taken by the view band (1 = whole height; battle band 0.56)
 
 void SceneCamera::InitParam::Apply() {
   Setup();
@@ -64,7 +66,8 @@ void SceneCamera::SystemInit() {
   gameObject->transform->localPosition = Vector3(0.f, 0.f, 100.f);
   s_DSSAOrthoCamera = gameObject->AddComponent<Camera>();
   s_DSSAOrthoCamera->orthographic = true;
-  s_DSSAOrthoCamera->orthographicSize = 128.53125f / s_DSSAOrthoCamera->aspect();
+  s_DSSAOrthoCamera->rect = Layout::WorldRect();
+  s_DSSAOrthoCamera->orthographicSize = 128.53125f / Layout::Aspect(s_DSSAOrthoCamera->aspect());
   s_DSSAOrthoCamera->nearClipPlane = -1024.f;
   s_DSSAOrthoCamera->farClipPlane = 1024.f;
   s_DSSAOrthoCamera->depth = 0.5f;
@@ -88,6 +91,11 @@ void SceneCamera::Update() {
     float value = matrix4x(0, 0);
     matrix4x(0, 0) = matrix4x(1, 1);
     matrix4x(1, 1) = value;
+    if (Layout::kLandscape && !Layout::Naive()) {
+      // keep the vertical extent of the 0.75 layout (band: DS 4:3 for battle), widen the horizontal one: M11 = f * designAspect / bandHeight, M00 = M11 / realAspect
+      matrix4x(1, 1) = matrix4x(0, 0) * Layout::kDesignAspect / l_sceneH;
+      matrix4x(0, 0) = matrix4x(1, 1) / l_camera->aspect();
+    }
     identity(1, 3) = s_yOffset;
     l_camera->setProjectionMatrix(identity * matrix4x);
     l_bCalcProjection = false;
@@ -125,10 +133,14 @@ void SceneCamera::SetScaleW(float w) { s_scaleW = w; l_bCalcProjection = true; }
 void SceneCamera::SetNear(float n) { s_nearClip = n; l_bCalcProjection = true; }
 void SceneCamera::SetFar(float f) { s_farClip = f; l_bCalcProjection = true; }
 void SceneCamera::SetViewAndCenterY(Rect view, float yOffset) {
+  l_sceneH = 1.f;
   if (view.height != 1.f) {
-    view.y = 1.f - (1.f - view.y) * l_camera->aspect() / 0.5625f;
-    view.height = view.height * l_camera->aspect() / 0.5625f;
+    float a = Layout::Aspect(l_camera->aspect());
+    view.y = 1.f - (1.f - view.y) * a / 0.5625f;
+    view.height = view.height * a / 0.5625f;
+    l_sceneH = view.height;
   }
+  { Rect wr = Layout::WorldRect(); view.x = wr.x; view.width = wr.width; }       // landscape: horizontal extent = world rect (identity in portrait)
   l_camera->rect = view;
   s_yOffset = yOffset;
   l_bCalcProjection = true;

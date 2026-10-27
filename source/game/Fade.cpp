@@ -3,6 +3,7 @@
 #include "game/Fade.hpp"
 
 #include "game/Global.hpp"
+#include "game/Layout.hpp"
 #include "game/TouchPad.hpp"
 
 namespace {
@@ -94,6 +95,19 @@ void Fade::Awake() {
   Transform* cam = TouchPad::m_camera->transform();
   (l_fade[0] = new FadePlane(cam, l_shader, 0, vtx, indic, Color::black))->m_obj->name = "FadeForMenu";
   (l_fade[1] = new FadePlane(cam, l_shader, 1, vtx, indic, Color::clear))->m_obj->name = "FadeForBG";
+  if (Layout::kLandscape && !Layout::Naive()) {
+    // The MenuCamera only covers the UI panel: the fade planes (clip-space quads) get their own full-surface cameras, "BG" fade behind the UI
+    // (depth 0.9, above the DSSA camera 0.5), "menu" fade in front of it (depth 5).
+    for (int i = 0; i < 2; i++) {
+      GameObject* g = new GameObject(i ? "FadeCameraBG" : "FadeCameraFront");
+      Camera* c = g->AddComponent<Camera>();
+      c->orthographic = true; c->orthographicSize = 1.f; c->nearClipPlane = -100.f; c->farClipPlane = 100.f;
+      c->clearFlags = CameraClearFlags::Nothing; c->depth = i ? 0.9f : 5.f; c->cullingMask = 1 << (14 + i); c->rect = Rect(0.f, 0.f, 1.f, 1.f);
+      Object::DontDestroyOnLoad(g);
+      l_fade[i]->m_obj->transform->SetParent(g->transform, false);
+      l_fade[i]->m_obj->layer = 14 + i;
+    }
+  }
 }
 
 void Fade::Update() {
