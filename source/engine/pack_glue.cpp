@@ -535,10 +535,11 @@ struct Marker {
   }
   void GO(GameObject* g) { for (Component* c : g->components) Comp(c); for (Transform* t : g->transform->children()) GO(t->gameObject); }
   void Obj(Object* o) {        // a root object that is kept: mark what it references
+    // NB: Mat()/FontObj() do their own marked.insert() and return early when already marked, so they must run before the object is inserted here
+    if (auto* f = dynamic_cast<Font*>(o)) { FontObj(f); return; }
+    if (auto* m = dynamic_cast<Material*>(o)) { Mat(m); return; }
     marked.insert(o);
-    if (auto* m = dynamic_cast<Material*>(o)) Mat(m);
-    else if (auto* f = dynamic_cast<Font*>(o)) FontObj(f);
-    else if (auto* g = dynamic_cast<GameObject*>(o)) GO(g);
+    if (auto* g = dynamic_cast<GameObject*>(o)) GO(g);
   }
 };
 }  // namespace
@@ -555,6 +556,7 @@ void ResourcesSweep() {
   for (Object* o : all) {
     if (auto* g = dynamic_cast<GameObject*>(o)) { if (g->isAsset && !g->transform->parent()) { if (g->dontDestroyOnLoad) mk.Obj(g); else assetRoots.push_back(g); } continue; }
     if (dynamic_cast<Component*>(o) || dynamic_cast<Shader*>(o)) continue;
+    if (auto* f = dynamic_cast<Font*>(o)) { mk.FontObj(f); continue; }          // fonts are never swept, so their material/atlas must not be either (else Font::material dangles -> crash at the next sweep)
     if (auto* t = dynamic_cast<Texture2D*>(o)) { if (t->packId && !t->dontDestroyOnLoad) continue; }      // pack textures are evictable caches, not roots
     if (!o->engineOwned || o->dontDestroyOnLoad) mk.Obj(o);
   }

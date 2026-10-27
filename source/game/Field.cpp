@@ -2,6 +2,8 @@
 #include "game/Field.hpp"
 #include "game/stub.hpp"
 
+Quaternion Field::m_objRot = Quaternion::Euler(90.f, 0.f, 0.f);
+
 void Field::Init() { DQV_STUB();  }
 void Field::Release() { DQV_STUB();  }
 void Field::SetPosition(float x, float y) { DQV_STUB();  }

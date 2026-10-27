@@ -1,6 +1,7 @@
 // game/SceneCamera.cpp -- OWNER: WP5a (written by WP2 to get the title screen: DSSA ortho camera + MainCamera projection). Port of SceneCamera.cs.
-// TODO(WP5a): Chara.CalcLieBillboard(l_camera.transform.rotation) at the end of Update (needs the Chara port).
+
 #include "game/SceneCamera.hpp"
+#include "game/Chara.hpp"
 #include "game/MainLoop.hpp"
 #include "utils/logger.h"
 
@@ -109,7 +110,7 @@ void SceneCamera::Update() {
   }
   s_camera_pos = t->position();
   s_billboardRot = t->rotation() * s_yReverse;
-  // TODO(WP5a): Chara::CalcLieBillboard(t->rotation());
+  Chara::CalcLieBillboard(t->rotation());
 }
 void SceneCamera::SetPosition(Vector3 pos) { s_position = pos; }
 void SceneCamera::SetTarget(Vector3 target) { s_target = target; }

@@ -1,5 +1,4 @@
-// game/BillboardObject.hpp -- OWNER: WP5a  [HEADER-FIRST STUB: declarations are the contract, bodies in BillboardObject.cpp are stubs]
-// C# source of truth: re/cs_out/Assembly-CSharp/BillboardObject.cs   (translate line by line, keep names; see README "Conventions")
+// game/BillboardObject.hpp -- OWNER: WP5a. Port of BillboardObject.cs (abstract base of Chara / Riseup).
 #pragma once
 #include <string>
 #include <vector>
@@ -8,5 +7,16 @@ using namespace miniunity;
 
 class BillboardObject {
 public:
+  bool m_billboard_request = true;
+  virtual ~BillboardObject() {}
+  virtual void SetBillboard() = 0;
+  virtual void SetPosition(Vector3 pos) = 0;
+  virtual void SetVisible(bool bVisible) = 0;
+  virtual void SetTexture(int no) = 0;
+  virtual void SetColor(Color color) = 0;
+  virtual void Release() = 0;
+  virtual void SetFieldMode() = 0;
+  virtual void SetFieldPosition(Vector3 pos) = 0;
   static void SystemInit();
+  static Quaternion s_shadowRot; static Transform* s_billboardTarget;
 };

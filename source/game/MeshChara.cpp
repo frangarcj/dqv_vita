@@ -1,6 +1,7 @@
 // game/MeshChara.cpp -- OWNER: WP5a (written by WP2 for the title screen: DSSA quads). Port of MeshChara.cs.
 #include "game/MeshChara.hpp"
 #include "game/SceneCamera.hpp"
+#include "game/Field.hpp"
 #include "utils/logger.h"
 
 static const char* s_shaderList[8] = { "Custom/DssaChara", "Custom/DssaMonster0", "Custom/DssaMonster1", "Custom/DssaCharaTransparent", "Custom/DssaNormal",
@@ -36,7 +37,7 @@ void MeshChara::SetBillboard() { m_chara->transform->setRotation(SceneCamera::s_
 void MeshChara::SetFieldMode() {
   m_chara->layer = 9;
   m_chara->transform->localScale = Vector3::one * 28.8f;
-  // TODO(WP5c): m_chara.localRotation = Field.m_objRot;
+  m_chara->transform->localRotation = Field::m_objRot;
 }
 void MeshChara::SetFieldPosition(Vector3 pos) { m_chara->transform->setPosition(Vector3(pos.x, pos.z, 0.f - pos.y)); }
 void MeshChara::SystemInit() {

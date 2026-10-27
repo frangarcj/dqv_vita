@@ -8,6 +8,7 @@ using namespace miniunity;
 
 class Field {
 public:
+  static Quaternion m_objRot;                  // C# Field.m_objRot (Field.Init sets eulerAngles (90,0,0)); defined here so Chara/MeshChara can use it before WP5c
   static void Init();
   static void Release();
   static void SetPosition(float x, float y);

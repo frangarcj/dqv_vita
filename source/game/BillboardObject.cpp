@@ -1,5 +1,8 @@
-// game/BillboardObject.cpp -- OWNER: WP5a  [STUB]. See BillboardObject.hpp.
+// game/BillboardObject.cpp -- OWNER: WP5a. Port of BillboardObject.cs.
 #include "game/BillboardObject.hpp"
-#include "game/stub.hpp"
+#include "game/MainLoop.hpp"
 
-void BillboardObject::SystemInit() { DQV_STUB();  }
+Quaternion BillboardObject::s_shadowRot = Quaternion::identity;
+Transform* BillboardObject::s_billboardTarget = nullptr;
+
+void BillboardObject::SystemInit() { s_billboardTarget = MainLoop::m_camera->transform(); }
