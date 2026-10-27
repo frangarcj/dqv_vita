@@ -15,10 +15,10 @@
 
 using namespace miniunity;
 
-// ux0:data/dqv/dqvn.cfg  (written by tools/run_vita3k.sh)   shot_frames=300,600,900  -> ask Vita3K for a screenshot of those frames
+// ux0:data/dqv/dqvn<slot>.cfg  (written by tools/run_vita3k.sh)   shot_frames=300,600,900  -> ask Vita3K for a screenshot of those frames
 static std::vector<unsigned> g_shotFrames;
 static void LoadCfg() {
-  FILE* f = fopen(DATA_PATH "dqvn.cfg", "r");
+  FILE* f = fopen(RUN_CFG_PATH, "r");
   if (!f) return;
   char line[256];
   while (fgets(line, sizeof(line), f)) {
@@ -51,7 +51,7 @@ int dqv_game_run() {
     Engine::EndFrame();
     ++frame;
     for (unsigned sf : g_shotFrames)
-      if (sf == frame) { char msg[64]; snprintf(msg, sizeof(msg), "VITA3K_SCREENSHOT dqvn_f%05u", frame); sceClibPrintf("%s\n", msg); l_info("screenshot requested at frame %u", frame); }
+      if (sf == frame) { char msg[64]; snprintf(msg, sizeof(msg), "VITA3K_SCREENSHOT dqvn" DQVN_SLOT_STR "_f%05u", frame); sceClibPrintf("%s\n", msg); l_info("screenshot requested at frame %u", frame); }
     if ((frame % 300) == 0) l_info("frame %u (%.1f s)", frame, Time::time);
   }
   Engine::Shutdown();

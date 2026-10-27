@@ -12,7 +12,11 @@ include("${VITASDK}/share/vita.cmake" REQUIRED)
 
 # ---- Vita application ------------------------------------------------------------------------------
 set(VITA_APP_NAME "Dragon Quest V")
-set(VITA_TITLEID "DQVN00001")          # the Unity+Mono experiment (port/) is DQVV00001
+# DQVN_SLOT (1-9): parallel work trees build/run side by side in Vita3K with their own TITLEID (DQVN0000<slot>),
+# log (dqvn<slot>.log), run cfg, saves and screenshot names. Slot 1 is main.
+set(DQVN_SLOT "1" CACHE STRING "Parallel install slot 1-9")
+set(VITA_TITLEID "DQVN0000${DQVN_SLOT}")   # the Unity+Mono experiment (port/) is DQVV00001
+add_definitions(-DDQVN_SLOT=${DQVN_SLOT})
 set(VITA_VPKNAME "dqvn")
 set(VITA_VERSION "01.00")
 set(VITA_MKSFOEX_FLAGS "-d ATTRIBUTE2=12")

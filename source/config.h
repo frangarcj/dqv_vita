@@ -9,8 +9,8 @@
  *   main.obb                                    the untouched OBB (libdq5core fopen()s + fseek()s it)
  *   assets/filelist.bin                         AAssetManager root: the table LoadFileList() consumes
  *   pack/                                       index.bin + {meta,mesh,tex,blob}.pak   (tools/convert output)
- *   saves/                                      DevInit savePath (data1..9.dat)
- *   dqvn.log                                    this port's log (truncated every boot)
+ *   saves<slot>/                                DevInit savePath (data1..9.dat)
+ *   dqvn<slot>.log, dqvn<slot>.cfg              this port's log (truncated every boot) and run cfg (slot = DQVN_SLOT)
  */
 #ifndef DQVN_CONFIG_H
 #define DQVN_CONFIG_H
@@ -23,10 +23,17 @@
 #define OBB_PATH         DATA_PATH "main.obb"
 #define ASSETS_PATH      DATA_PATH "assets/"
 #define PACK_PATH        DATA_PATH "pack"
-#define SAVE_PATH        DATA_PATH "saves/"
+#ifndef DQVN_SLOT
+#define DQVN_SLOT 1
+#endif
+#define DQVN_STR2(x) #x
+#define DQVN_STR(x) DQVN_STR2(x)
+#define DQVN_SLOT_STR    DQVN_STR(DQVN_SLOT)
+#define SAVE_PATH        DATA_PATH "saves" DQVN_SLOT_STR "/"
 #define TRACE_PATH       DATA_PATH "trace/"
 #define SHADER_CACHE     DATA_PATH "shader_cache"
-#define LOG_FILE_PATH    DATA_PATH "dqvn.log"
+#define LOG_FILE_PATH    DATA_PATH "dqvn" DQVN_SLOT_STR ".log"
+#define RUN_CFG_PATH     DATA_PATH "dqvn" DQVN_SLOT_STR ".cfg"
 
 /* Modules (fixed load addresses via kubridge). Two modules, ~3.4 MiB: libdq5core + libsdlib_android. */
 #define MODULES_BASE_ADDR  0x98010000
