@@ -59,8 +59,8 @@ public:
     else if (e == "sepia") Sepia::Setup();
     else if (e == "spot" || e == "torch") {
       Spotlight::Create(e == "torch", 0.f, 0.f, 0.f);
-      Spotlight::SetSideColor(0.f, 0.f, 0.f, 1.f);
-      Spotlight::SetLightColor(1.f, 1.f, 1.f, 1.f);
+      Spotlight::SetSideColor(0.f, 0.f, 0.1f, 0.85f);
+      Spotlight::SetLightColor(1.f, 0.8f, 0.4f, 0.3f);
       Spotlight::SetSize(96);
       Spotlight::SetVisible(true);
     }
