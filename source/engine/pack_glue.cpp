@@ -523,9 +523,12 @@ struct Marker {
   void Tex(Texture* t) { if (t) marked.insert(t); }
   void Mesh_(Mesh* m) { if (m) marked.insert(m); }
   void Clip(AnimationClip* c) { if (c) marked.insert(c); }
-  void FontObj(Font* f) { if (!f || !marked.insert(f).second) return; Mat(f->material); Tex(f->texture); }
+  void FontObj(Font* f) { if (!f || !engine::IsLive(f) || !marked.insert(f).second) return; if (f->material && engine::IsLive(f->material)) Mat(f->material); Tex(f->texture); }
   void Comp(Component* c) {
-    if (auto* r = dynamic_cast<Renderer*>(c)) { Mat(r->sharedMaterial); for (Material* m : r->mats) Mat(m); }
+    if (auto* r = dynamic_cast<Renderer*>(c)) {
+      if (r->sharedMaterial && !engine::IsLive(r->sharedMaterial)) l_error("STALE sharedMaterial %p in '%s' (renderer %p)", (void*)r->sharedMaterial, r->gameObject ? r->gameObject->name.c_str() : "?", (void*)r);
+      for (Material* m : r->mats) if (m && !engine::IsLive(m)) l_error("STALE mat %p in '%s' (renderer %p)", (void*)m, r->gameObject ? r->gameObject->name.c_str() : "?", (void*)r);
+      if (r->sharedMaterial && engine::IsLive(r->sharedMaterial)) Mat(r->sharedMaterial); for (Material* m : r->mats) if (m && engine::IsLive(m)) Mat(m); }
     if (auto* mf = dynamic_cast<MeshFilter*>(c)) Mesh_(mf->sharedMesh);
     if (auto* sr = dynamic_cast<SkinnedMeshRenderer*>(c)) { Mesh_(sr->sharedMesh); Mesh_(sr->skinned); }
     if (auto* a = dynamic_cast<Animation*>(c)) { Clip(a->clip); for (AnimationClip* k : a->clips) Clip(k); for (auto& kv : a->states) Clip(kv.second.clip); }

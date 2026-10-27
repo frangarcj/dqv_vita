@@ -35,8 +35,9 @@ int main(int argc, char** argv) {
       bool ok = fld->Load(argv[a]);
       fprintf(stderr, "FLD %s: ok=%d objs=%d cams=%d events=%d bg=(%.2f %.2f %.2f)\n", argv[a], ok, fld->GetMapObjNum(), fld->GetCameraNoLength(), fld->GetEventAnimationNum(),
               fld->GetMapEtc().bg_color.r, fld->GetMapEtc().bg_color.g, fld->GetMapEtc().bg_color.b);
+      Resources::UnloadUnusedAssets();                    // NativeManager op 0 ends with Cleaner.Cleaning()
       if (fld->GetCameraNoLength() > 0) fld->SetCameraNo(1, 0);
-      for (int fr = 0; fr < 90; fr++) { Time::deltaTime = 1.f / 30; fld->Update(); engine::FlushDestroy(); }
+      for (int fr = 0; fr < 90; fr++) { Time::deltaTime = 1.f / 30; fld->Update(); engine::FlushDestroy(); if (fr == 3 || fr == 60) Resources::UnloadUnusedAssets(); }
       for (int e = 1; e <= fld->GetEventAnimationNum() && e <= 3; e++) { fld->SetEventAnimation(e); fld->Update(); fld->SetEventAnimation(0); }
       for (int i = 0; i < fld->GetMapObjNum() && i < 40; i++) { fld->SetCommonAnimation(i, 1); fld->Update(); fld->SetCommonAnimation(i, 0); fld->SetMapObjAlpha(i, 15, 0); fld->SetMapObjOnOff(i, 0); fld->Update(); fld->SetMapObjAlpha(i, 31, 0); }
       fld->SetMaterialColor(Color(0.5f, 0.5f, 0.8f, 1.f)); fld->calculateExecSepia(); fld->Update(); engine::FlushDestroy();

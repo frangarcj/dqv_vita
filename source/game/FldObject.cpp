@@ -822,6 +822,7 @@ void FldObject::obj_visible(FLD_MAP_OBJ* obj, bool sw) { if (obj->model && Live(
 void FldObject::Update() {
   Camera* main = Camera::main();
   if (!main || btst(m_flags, 4) || !m_root_obj) return;
+  static int s_logged; if (s_logged < 3) { s_logged++; l_info("FldObject::Update #%d (cam no %d)", s_logged, m_camera_no[0]); }
   m_frame_flip_flop ^= 1;
   if (btst(m_flags, 2)) m_root_obj->transform->localScale = Vector3::zero;
   else m_root_obj->transform->localScale = m_scale;
@@ -1060,7 +1061,9 @@ bool FldObject::Load(const std::string& fname) {
       Debug::LogError("ChunkError:%s", id.c_str());
     }
   }
+  l_info("FldObject::Load %s: %d map objects, %d models, cameras %d, events %d", fname.c_str(), (int)m_map_objs.size(), m_model_num, GetCameraNoLength(), GetEventAnimationNum());
   init_fld();
+  l_info("FldObject::Load %s: init done", fname.c_str());
   return true;
 }
 
