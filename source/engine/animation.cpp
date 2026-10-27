@@ -1,6 +1,6 @@
 // engine/animation.cpp -- legacy Unity Animation playback + CPU skinning (WP1).
 //
-// Clips are keyed curves (position / rotation / scale per transform path). Each frame, after Update()+coroutines and before LateUpdate(), every active
+// Clips are keyed curves (position / rotation / scale per transform path; float curves only for material "_Color.rgba"). Each frame, after Update()+coroutines and before LateUpdate(), every active
 // Animation advances its enabled states, then writes the weight-normalised pose into the local TRS of the target transforms (linear / slerp between keys,
 // hold before the first and after the last key = the shipped pre/post infinity of 2). Skinning runs at the end of LateUpdate.
 #include "miniunity.hpp"
@@ -45,6 +45,17 @@ void SampleQuat(const AnimCurve& c, float t, Quaternion& out) {
   Quaternion qb; qb.x = b[1]; qb.y = b[2]; qb.z = b[3]; qb.w = b[4];
   float f = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0.f;
   out = Quaternion::Slerp(qa, qb, f);
+}
+
+float SampleFloat(const AnimCurve& c, float t) {        // float property curves: keys {t, v}, linear
+  int n = c.keyCount();
+  if (n == 0) return 0.f;
+  int i = FindKey(c, t);
+  const float* a = c.keys.data() + (size_t)i * c.stride;
+  if (i >= n - 1 || t <= a[0]) return a[1];
+  const float* b = a + c.stride;
+  float f = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0.f;
+  return a[1] + (b[1] - a[1]) * f;
 }
 
 struct Acc {
@@ -192,6 +203,19 @@ void Animation::Tick(float dt) {
           if (c.type == 0) { a.pos = a.wp == 0 ? v : a.pos + (v - a.pos) * (wt / (a.wp + wt)); a.wp += wt; }
           else { a.scl = a.ws == 0 ? v : a.scl + (v - a.scl) * (wt / (a.ws + wt)); a.ws += wt; }
         }
+      }
+    }
+    // float property curves (WP6, SlimeTouch CG): class 21 = Material, "_Color.r/g/b/a" -> the renderer's material instance of the target object
+    for (const Eval& e : eval) {
+      if (e.s->weight <= 0.f || !e.s->clip) continue;
+      for (const AnimCurve& c : e.s->clip->curves) {
+        if (c.type != 3 || c.classId != 21 || c.attr.size() != 8 || c.attr.compare(0, 7, "_Color.") != 0) continue;
+        Transform* tr = c.path.empty() ? root : root->Find(c.path);
+        Renderer* r = tr ? tr->gameObject->renderer() : nullptr;
+        Material* m = r ? r->material() : nullptr;
+        if (!m) continue;
+        float v = SampleFloat(c, e.t);
+        switch (c.attr[7]) { case 'r': m->color.r = v; break; case 'g': m->color.g = v; break; case 'b': m->color.b = v; break; case 'a': m->color.a = v; break; default: break; }
       }
     }
     for (auto& kv : acc) {

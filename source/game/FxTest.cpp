@@ -56,7 +56,8 @@ public:
     if (g_slime) {           // draw the slime CG in turn (CgController.Draw must be called every frame, Update clears the bits)
       static SlimeTouchBehaviour* b = nullptr;
       if (!b) { GameObject* go = GameObject::Find("SlimeTouchBehaviour"); if (go) b = go->GetComponent<SlimeTouchBehaviour>(); }
-      if (b) { int which = 1 + ((frame / 30) % 3); b->controller->Draw(which); }
+      if (b && frame % 60 == 0) l_info("FxTest: slime behaviour found, controller=%p", (void*)b->controller);
+      if (b) { int which = 1 + (((frame - 20) / 90) % 3); b->controller->Draw(which); }
     }
     if (frame == 3) Global::Flag &= ~0x10000;           // Capture::Start waits for it
     if (frame != g_start) return;

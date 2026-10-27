@@ -58,7 +58,9 @@ void CgController::Update() {
     int num2 = 1 << i;
     bool flag = (drawBit & num2) != 0;
     if ((playBit & num2) != 0 && !anim[i]->isPlaying()) num |= 1 << (i & 0x1F);
-    for (Renderer* r : render[i]) r->enabled = flag;
+    for (Renderer* r : render[i]) {
+      r->enabled = flag;
+    }
     stat[i]->speed = flag ? 1.f : 0.f;
   }
   drawBit = 0;
