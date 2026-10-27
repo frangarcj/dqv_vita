@@ -11,7 +11,10 @@ Status (Vita3K): loads the 7 libs, runs ctors + all JNI_OnLoad, runs UnityPlayer
 (`java.c`: nativeFile(apk), nativeFile(obb), initJni, ..., nativeResume) and then `nativeRender()` on the 16 MiB
 "UnityMain" thread (`unity_boot.c`). `nativeRender #0` boots Mono (mono_jit_init, mscorlib/System/UnityEngine
 from base.apk), creates the EGL/GLES2 context through vitaGL and compiles Unity's built-in shaders;
-see "Debugging notes" for where the boot currently stops. Portrait game: 306x544 surface centred in 960x544.
+then the managed side runs (Boot.cs, MainLoop, level0/sharedassets from the OBB, map ev17 = opening event) and
+Unity renders the opening castle scene at ~30 fps in Vita3K (re/screens/mono_first_frame_castle.jpg).
+Portrait game: 306x544 surface centred in 960x544 (nativeResize must be repeated after the first frames).
+Known gaps: UI/title text not seen yet, audio untested, touch/pad untested in-game, shader cache not shipped.
 
 ## Debugging notes
 - `tools/br.sh [secs] [shots]`: build + run in Vita3K; `tools/sym.py 0x81xxxxxx`: map eboot addresses of Vita3K
