@@ -1,5 +1,5 @@
-// game/Field.hpp -- OWNER: WP5c  [HEADER-FIRST STUB: declarations are the contract, bodies in Field.cpp are stubs]
-// C# source of truth: re/cs_out/Assembly-CSharp/Field.cs   (translate line by line, keep names; see README "Conventions")
+// game/Field.hpp -- OWNER: WP5c.  Port of Field.cs: the world map = one 25 x 40 quad grid (16 units per quad, texture "Field/field") under an orthographic top-down
+// "FieldCamera" (layer 9, mask 512), whose tile UVs come from the native FieldSet(), plus up to 114 symbol quads (FieldSymbol) and "floating" charas that follow the zoom.
 #pragma once
 #include <string>
 #include <vector>
@@ -8,7 +8,9 @@ using namespace miniunity;
 
 class Field {
 public:
-  static Quaternion m_objRot;                  // C# Field.m_objRot (Field.Init sets eulerAngles (90,0,0)); defined here so Chara/MeshChara can use it before WP5c
+  static Camera* m_camera;                     // C# Field.m_camera (Capture.cs disables/enables it)
+  static Quaternion m_objRot;                  // C# Field.m_objRot (Field.Init sets eulerAngles (90,0,0)); Chara/MeshChara lay their sprites flat with it
+  static Color m_color;
   static void Init();
   static void Release();
   static void SetPosition(float x, float y);
@@ -18,6 +20,7 @@ public:
   static void SetSymbolScale(int id, float s);
   static void SetSymbolPrio(int id, float prio);
   static void SetFloatingObject(GameObject* o);
+  static void RemoveFloatingObject(GameObject* o);
   static void SetScale(float s);
   static void SetColor(Color c);
 };

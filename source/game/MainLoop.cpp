@@ -24,6 +24,7 @@
 #include "utils/logger.h"
 
 Camera* MainLoop::m_camera = nullptr;
+bool MainLoop::s_ready = false;
 
 Coroutine MainLoop::StartCo() {
   Debug::Log("MainLoop.Start()");
@@ -52,6 +53,7 @@ Coroutine MainLoop::StartCo() {
   SceneCamera::Update();
   co_yield 0;
   Global::Flag &= ~0x10000;      // FLAG_PAUSE cleared: from now on NativeManager.Update runs each frame
+  s_ready = true;
   l_success("MainLoop: running (Global.Flag=0x%x)", Global::Flag);
 }
 
