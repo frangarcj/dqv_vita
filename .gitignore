@@ -12,7 +12,7 @@ cmake-build-*/
 *.velf
 *.elf
 *.pak
-pack/
-trace/
+/pack/
+/trace/
 __pycache__/
 tools/convert/test_pack
