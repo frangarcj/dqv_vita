@@ -72,7 +72,7 @@ public:
       } else {
         double tx = 0, ty = 0; is >> tx >> ty;
         auto sp = Sym<void (*)(void*, int*)>("_ZN3fld18FieldPlayerManager11setPositionERN2ar12Fix32Vector3E");
-        int v[3] = {(int)(tx * 65536.0), 0, (int)(ty * 65536.0)};
+        int v[3] = {(int)(tx * 65536.0), (int)(ty * 65536.0), 0};
         if (sp) sp(fm, v);
       }
     }

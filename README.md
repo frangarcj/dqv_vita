@@ -97,6 +97,31 @@ Logs: `ux0:data/dqv/dqvn1.log` (errors only in the release build).
 | error about shaders / `libshacccg` | `ux0:data/dqv/cg/` missing (re-run step 3) or install libshacccg.suprx (see above) |
 | wrong language | edit `lang=` in `config.txt` |
 | out of memory on load | close other apps; the game needs ~250 MB; the app uses the extended memory mode (SFO ATTRIBUTE2) |
+### Warp harness and Coverage
+
+`ux0:data/dqv/warp<slot>.on` (`game/WarpTest.cpp`, syntax in `WarpTest.hpp`) is a script run on the game thread after the native boot: `chapter N` / `flag` / `gold` / `item` / `party` / `raw K A B` go through libdq5core's `DebugSetMapName` / `DebugSetValue` cases (decoded from the decompile: kind 2 items, 3 gold, 4 bank, 5 casino coins, 7 medals, 12 party, 100 game flag, 99 wedding-bride choice, 8 battle setup, 0x20/0x22 monsters...), and `town NAME` / `townid` / `field` / `casino` / `slimerace` / `slimetouch` / `surechigai` / `book` / `opening` / `staffroll` / `fin` call `Global::start*` on `g_Global` (the object itself is `this`; `dumpmaps` logs the 621 map ids/short names). `fieldpos TX TY` moves the world-map player (`FieldPlayerManager::setPosition`, 16.16 tiles; the world is 256 x 256 tiles, 16 px each).
+`tools/coverage_run.sh [name...]` runs `tools/coverage/<name>.warp` (headers `#shots`, `#dur`) one muted emulator at a time and keeps screenshots + issue extracts (STUB/UNPORTED/WRN/ERR after the warp, DABT) in `build/coverage/<name>/`. Big maps (`caout1`) run at ~10 fps on this Mac: give them a longer `#dur` and early `#shots`.
+
+| place | warp script | result | issues (owner) |
+|---|---|---|---|
+| town exterior (adult era, `maout1`, `mbout`) | `town_out`, `town_mb` | OK: FLD map + hero billboard + camera, no log issues | NPCs not visible in the shots (their chara loads depend on event scripts) - expected |
+| houses / inn / church interiors (`mawf1`, `mayf1`, `mak`, `ma2f1`) | `shop inn church castle` | OK | map-name guesses: `mawf1` and `ma2f1` are houses; no real shop UI reached (needs walking/talking) |
+| castle throne room (`cdf3b` via `firsttown`) | `firsttown` (manual) | OK | - |
+| dungeon (`dkb1`) | `dungeon` | OK (cave FLD, lighting, hero) | encounters not triggered (no walking) |
+| child-era town (`caout1`, chapter 1) | `child_town` | OK but slow (~10 fps, 94 objects, big textures) | perf: WP2 (draw call count / CPU vertex tint), WP1 (texture residency) |
+| world map outdoor | `field` (`fieldpos 124 117`) | OK: real tiles through native `FieldSet`, symbol (shrine), hero, FieldCamera | default start position (0,0) is open sea; boat/carriage/zoom not reached |
+| battle | see Battle section | OK (menus, monsters, effects, damage numbers, victory -> title) | - |
+| casino poker / slime race / slime touch | `casino` `slimerace` `slimetouch` | OK: UIs render (token window, bet grid, whack-a-slime board) | slime touch: native DABT (null) in `GameUpdate` right after the minigame unloads its 14 DSSA meshes - return map is unset (`setMapNameId(0)`) by the warp, so probably a warp artefact; WP3 to confirm in a real run |
+| sugoroku (T'n'T board, `swlv3a`) | `sugoroku` | OK: board tiles, icons, hero | dice/turn UI not driven |
+| slime-race track (`ev01`) | `event_ev01` | OK | - |
+| monster book | `book` | OK: page 1, `???` entries (no monsters seen) | - |
+| wedding choice (`raw 99 1/2/3`) | `wedding` `wedding2` `wedding3` | OK: throne room with the three brides (`ev15`) | - |
+| opening / ending (`opening`, `staffroll`, `fin`) | same names | OK: title backdrop, credits with petals, "The End" | `staffroll` returns to `caout1` after ~500 frames (credits list shorter than the real roll? WP6 to check against Endroll.cs timing) |
+| surechigai | `surechigai` | title backdrop + DQ logo, no UI | needs a real session (WP6/WP3) |
+| monster recruit (`DebugSetValue(0x20)`) | tried in `mon_b` | native DABT inside the debug call itself (garbage pointer): the debug case needs state a warp from the title does not have | not covered; recruiting needs the real game (old man UI) |
+| bank, boat, carriage, monster sanctuary, chapter title cards | - | not reachable by warp: need event flags / `StoryStatus::setVehicleEnable` instance (not exported) / walking | open: add `FieldPlayerManager`/`StoryStatus` singletons by decompiling their `getSingleton` accessors |
+
+## Open problems / next steps
 
 ## Build (developers)
 You need a standard (hardfp) [vitasdk](https://github.com/vitasdk) and these packages (`vdpm`):

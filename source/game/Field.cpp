@@ -5,6 +5,7 @@
 #include "game/Field.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "game/FieldSymbol.hpp"
 #include "game/MainLoop.hpp"
@@ -96,7 +97,7 @@ void Field::Init() {
 
 void Field::SetSymbol(int ctrl, int picid, float x, float y, float alpha) {
   if (ctrl < 0 || ctrl >= 114 || !m_symbolsMaterial) return;
-  if (!m_symbols[ctrl]) m_symbols[ctrl] = new FieldSymbol(picid, x, y, m_symbolsMaterial);
+  if (!m_symbols[ctrl]) { l_info("Field::SetSymbol new ctrl %d pic %d at %.1f %.1f", ctrl, picid, x, y); m_symbols[ctrl] = new FieldSymbol(picid, x, y, m_symbolsMaterial); }
   else if (ctrl == 24) m_symbols[ctrl]->SetUV(picid);
   m_symbols[ctrl]->SetAlpha(alpha);
 }
