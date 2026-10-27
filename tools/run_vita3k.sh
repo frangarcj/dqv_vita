@@ -39,7 +39,7 @@ SHOTDIR="$V3K/portable/screenshots/$APPTITLE"
 MARK=$(mktemp); sleep 1   # screenshots dir may be shared: only keep files created by this run
 
 # own stdout is the authoritative log (portable/vita3k.log is shared with other runs)
-(cd "$V3K" && VITA3K_MUTE=1 VITA3K_AUTO_SCREENSHOT="$SHOTS" exec -a v3k-dqv "$BIN" -w -r "$TITLEID" > "$HERE/build/vita3k-stdout.log" 2>&1) &
+(cd "$V3K" && VITA3K_MUTE=1 VITA3K_JIT_CACHE_MB=${VITA3K_JIT_CACHE_MB:-32} VITA3K_AUTO_SCREENSHOT="$SHOTS" exec -a v3k-dqv "$BIN" -w -r "$TITLEID" > "$HERE/build/vita3k-stdout.log" 2>&1) &
 PID=$!
 for ((i=0;i<DUR;i++)); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill -9 $PID 2>/dev/null; wait $PID 2>/dev/null
