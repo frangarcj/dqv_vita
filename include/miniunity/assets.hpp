@@ -38,7 +38,9 @@ class RenderTexture : public Texture { public: RenderTexture(int w,int h,int dep
   unsigned GetNativeTextureID() const override { return colorTex; }
   unsigned fbo = 0, colorTex = 0, depthRb = 0; };
 class Shader : public Object { public: static Shader* Find(const std::string& name);   // "Custom/Chara", "BackColor", "Custom/Capture"... maps to a ShaderDesc in the table (04_SHADERS.md)
-  int id = -1; /* index into the 51-entry table (engine/shaders.cpp) */ };
+  int id = -1; /* index into the 51-entry table (engine/shaders.cpp) */
+  int DefaultQueue() const;                          // the shader's own render queue (Material.renderQueue == -1 uses it; FldObject tests `renderQueue == 3000` on the effective value)
+};
 class Material : public Object { public:
   Material(Shader*); Material(const Material& cloneOf);            // `new Material(other)`   (engine/material.cpp)
   Shader* shader; Color color = Color::white; Texture* mainTexture = nullptr; int renderQueue = -1;   // -1 = shader default; setters: `m->renderQueue = 3000+prio`

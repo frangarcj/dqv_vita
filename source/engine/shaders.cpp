@@ -111,6 +111,7 @@ const ShaderDesc* ShaderAt(int i) { return i >= 0 && i < ShaderCount() ? &k_tabl
 }}  // namespace miniunity::backend
 
 namespace miniunity {
+int Shader::DefaultQueue() const { const backend::ShaderDesc* d = backend::ShaderAt(id); return d ? d->queue : 2000; }
 Shader* Shader::Find(const std::string& name) {
   static std::vector<Shader*> cache;
   for (Shader* s : cache) if (s->name == name) return s;

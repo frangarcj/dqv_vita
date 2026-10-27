@@ -7,6 +7,7 @@
 #include <psp2/kernel/clib.h>
 #include "config.h"
 #include "game/DemoOverlay.hpp"
+#include "game/FldTest.hpp"
 #include "game/Levels.hpp"
 #include "game/Sound.hpp"
 #include "miniunity.hpp"
@@ -38,8 +39,9 @@ int dqv_game_run() {
   LoadCfg();
 
   Engine::SetLevelBuilder(Levels::Build);
-  DemoOverlay::Create();
-  Levels::Build("mainData");                         // scene 0: Main Camera + Boot
+  if (FldTest::Requested()) FldTest::Create();       // WP5b dev aid: ux0:data/dqv/fldtest<slot>.on -> field-map viewer instead of the title
+  else { DemoOverlay::Create();
+  Levels::Build("mainData"); }                       // scene 0: Main Camera + Boot
 
   unsigned frame = 0;
   while (!Application::quitRequested) {

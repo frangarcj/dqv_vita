@@ -453,7 +453,19 @@ void NativeManager::Update(int padPress, int padToggle) {
     if (m_dssa[n]) m_dssa[n]->SetBillboard();
   if (m_fld_load) {
     m_fld.Update();
-    // m_fld_etc == 0: attach chara[0] to map object 38 (NativeManager.cs:840-865) -> TODO(WP5b) once FldObject exists
+    if (m_fld_etc == 0 && m_fld.m_map_objs.size() > 38) {            // attach chara[0] to map object 38 (NativeManager.cs:865-885)
+      Transform* model = m_fld.m_map_objs[38]->model;
+      if (model) {
+        Vector3 vector = model->rotation() * Vector3::up * 0.3f;
+        Vector3 position = model->position();
+        if (vector.z >= 0.0001f) {
+          vector.y = vector.y * vector.z / 0.212f;
+          position = position + vector;
+          position = position + model->rotation() * Vector3::forward * (vector.z * 0.15f / 0.212f);
+        }
+        if (m_chara[0]) { m_chara[0]->SetPosition(position); m_chara[0]->SetBillboard(); }
+      }
+    }
   }
   if (Sound::s_bgmState != 0) Sound::SystemUpdate();
 }
