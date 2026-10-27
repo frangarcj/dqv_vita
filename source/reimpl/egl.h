@@ -115,6 +115,11 @@ void glEnable_soloader(GLenum cap);
 void glDisable_soloader(GLenum cap);
 void glReadPixels_soloader(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
 GLenum glGetError_soloader(void);
+void glDrawElements_soloader(GLenum mode, GLsizei count, GLenum type, const void *idx);
+void glDrawArrays_soloader(GLenum mode, GLint first, GLsizei count);
+void glClear_soloader(GLbitfield mask);
+void glBindTexture_soloader(GLenum target, GLuint tex);
+void glTexImage2D_soloader(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *);
 void glViewport_soloader(GLint x, GLint y, GLsizei w, GLsizei h);
 void glScissor_soloader(GLint x, GLint y, GLsizei w, GLsizei h);
 

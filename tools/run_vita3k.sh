@@ -17,7 +17,7 @@ APPTITLE="Dragon Quest V"
 
 [ -f "$VPK" ] || { echo "missing $VPK (build first)"; exit 1; }
 
-pkill -9 -f "MacOS/Vita3K" 2>/dev/null; sleep 1
+# NOTE: other agents run Vita3K concurrently (TITLEID DQVN00001): never pkill by name, only our own PID.
 
 # (Re)install the app by unpacking the VPK (it is a zip).
 rm -rf "$FS/ux0/app/$TITLEID"
@@ -36,17 +36,19 @@ fi
 rm -f "$FS/ux0/data/dqv/dqv.log"
 
 SHOTDIR="$V3K/portable/screenshots/$APPTITLE"
-rm -rf "$SHOTDIR"
-: > "$V3K/portable/vita3k.log"
+MARK=$(mktemp); sleep 1   # screenshots dir may be shared: only keep files created by this run
 
-(cd "$V3K" && VITA3K_AUTO_SCREENSHOT="$SHOTS" timeout -s KILL "$DUR" "$BIN" -w -r "$TITLEID" > "$HERE/build/vita3k-stdout.log" 2>&1)
-echo "exit: $?"
-pkill -9 -f "MacOS/Vita3K" 2>/dev/null
+# own stdout is the authoritative log (portable/vita3k.log is shared with other runs)
+(cd "$V3K" && VITA3K_MUTE=1 VITA3K_AUTO_SCREENSHOT="$SHOTS" exec -a v3k-dqv "$BIN" -w -r "$TITLEID" > "$HERE/build/vita3k-stdout.log" 2>&1) &
+PID=$!
+for ((i=0;i<DUR;i++)); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+kill -9 $PID 2>/dev/null; wait $PID 2>/dev/null
+echo "ran ~${i}s (pid $PID)"
 
-cp "$V3K/portable/vita3k.log" "$HERE/build/vita3k-run.log" 2>/dev/null
+cp "$HERE/build/vita3k-stdout.log" "$HERE/build/vita3k-run.log" 2>/dev/null
 cp "$FS/ux0/data/dqv/dqv.log" "$HERE/build/dqv.log" 2>/dev/null
 rm -rf "$HERE/build/shots"; mkdir -p "$HERE/build/shots"
-cp "$SHOTDIR"/* "$HERE/build/shots/" 2>/dev/null
+find "$SHOTDIR" -type f -newer "$MARK" -exec cp {} "$HERE/build/shots/" \; 2>/dev/null; rm -f "$MARK"
 echo "vita3k log: $HERE/build/vita3k-run.log ($(wc -l < "$HERE/build/vita3k-run.log") lines)"
 echo "loader log: $HERE/build/dqv.log ($(wc -l < "$HERE/build/dqv.log" 2>/dev/null) lines)"
 echo "shots:"; ls -1 "$HERE/build/shots"

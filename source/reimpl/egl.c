@@ -364,9 +364,37 @@ EGLint eglGetError(void) {
     return EGL_SUCCESS;
 }
 
+static GLuint g_bound_fbo;
+/* per-frame GL statistics (reset at every swap) */
+static unsigned g_n_draw, g_n_clear, g_n_vert, g_frame;
+
 EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
+    if (g_frame < 10 || g_frame % 300 == 0)
+        l_debug("eglSwapBuffers: frame %u: %u draws (%u indices/verts), %u clears, fbo %u", g_frame, g_n_draw, g_n_vert, g_n_clear, g_bound_fbo);
+    g_n_draw = g_n_clear = g_n_vert = 0;
+    g_frame++;
     vglSwapBuffers(GL_FALSE);
     return EGL_TRUE;
+}
+
+static GLuint g_cur_prog;
+#define TRACE_FRAME() (g_frame >= 300 && g_frame < 302)
+void glDrawElements_soloader(GLenum mode, GLsizei count, GLenum type, const void *idx) {
+    g_n_draw++; g_n_vert += count;
+    if (TRACE_FRAME()) l_debug("  drawElements(mode=0x%x count=%d type=0x%x idx=%p) prog=%u fbo=%u", mode, count, type, idx, g_cur_prog, g_bound_fbo);
+    glDrawElements(mode, count, type, idx);
+}
+void glDrawArrays_soloader(GLenum mode, GLint first, GLsizei count) {
+    g_n_draw++; g_n_vert += count;
+    if (TRACE_FRAME()) l_debug("  drawArrays(mode=0x%x first=%d count=%d) prog=%u fbo=%u", mode, first, count, g_cur_prog, g_bound_fbo);
+    glDrawArrays(mode, first, count);
+}
+void glClear_soloader(GLbitfield mask) {
+    g_n_clear++;
+#ifdef DQV_DEBUG_CLEAR
+    if (g_bound_fbo == 0 && (mask & GL_COLOR_BUFFER_BIT)) glClearColor(0.8f, 0.0f, 0.8f, 1.0f);   /* debug: magenta back buffer */
+#endif
+    glClear(mask);
 }
 
 EGLBoolean eglBindAPI(EGLenum api) {
@@ -389,7 +417,6 @@ void *eglGetProcAddress(const char *procname) {
 /* untouched. Everything outside the rectangle keeps the black the display was cleared to.     */
 /* glReadPixels/glCopyTex* on the default framebuffer are NOT shifted (TODO(runtime) if used). */
 /* ------------------------------------------------------------------------------------------ */
-static GLuint g_bound_fbo;
 static GLint  g_scissor[4];
 static int    g_scissor_on;
 
@@ -518,16 +545,25 @@ GLint glGetUniformLocation_soloader(GLuint prog, const GLchar *name) {
 static inline GLint uloc(GLint id) { return (id >= 1 && id <= g_uloc_n) ? g_uloc[id - 1] : -1; }
 
 void glUniform1fv_soloader(GLint l, GLsizei n, const GLfloat *v) { glUniform1fv(uloc(l), n, v); }
-void glUniform1i_soloader(GLint l, GLint v) { glUniform1i(uloc(l), v); }
+void glUniform1i_soloader(GLint l, GLint v) {
+    if (TRACE_FRAME()) l_debug("  uniform1i(%d [vg %d]) = %d", l, uloc(l), v);
+    glUniform1i(uloc(l), v);
+}
 void glUniform1iv_soloader(GLint l, GLsizei n, const GLint *v) { glUniform1iv(uloc(l), n, v); }
 void glUniform2fv_soloader(GLint l, GLsizei n, const GLfloat *v) { glUniform2fv(uloc(l), n, v); }
 void glUniform2iv_soloader(GLint l, GLsizei n, const GLint *v) { glUniform2iv(uloc(l), n, v); }
 void glUniform3fv_soloader(GLint l, GLsizei n, const GLfloat *v) { glUniform3fv(uloc(l), n, v); }
 void glUniform3iv_soloader(GLint l, GLsizei n, const GLint *v) { glUniform3iv(uloc(l), n, v); }
-void glUniform4fv_soloader(GLint l, GLsizei n, const GLfloat *v) { glUniform4fv(uloc(l), n, v); }
+void glUniform4fv_soloader(GLint l, GLsizei n, const GLfloat *v) {
+    if (TRACE_FRAME()) l_debug("  uniform4fv(%d [vg %d], n=%d) = %f %f %f %f", l, uloc(l), n, v[0], v[1], v[2], v[3]);
+    glUniform4fv(uloc(l), n, v);
+}
 void glUniform4iv_soloader(GLint l, GLsizei n, const GLint *v) { glUniform4iv(uloc(l), n, v); }
 void glUniformMatrix3fv_soloader(GLint l, GLsizei n, GLboolean t, const GLfloat *v) { glUniformMatrix3fv(uloc(l), n, t, v); }
-void glUniformMatrix4fv_soloader(GLint l, GLsizei n, GLboolean t, const GLfloat *v) { glUniformMatrix4fv(uloc(l), n, t, v); }
+void glUniformMatrix4fv_soloader(GLint l, GLsizei n, GLboolean t, const GLfloat *v) {
+    if (TRACE_FRAME()) l_debug("  uniformMatrix4fv(%d, n=%d, T=%d) = [%f %f %f %f | %f %f %f %f | ...]", l, n, t, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+    glUniformMatrix4fv(uloc(l), n, t, v);
+}
 GLint glGetAttribLocation_soloader(GLuint prog, const GLchar *name) {
     GLint r = glGetAttribLocation(prog, name);
     l_debug("glGetAttribLocation(%u, %s) -> %d", prog, name, r);
@@ -538,6 +574,18 @@ void glBindAttribLocation_soloader(GLuint prog, GLuint idx, const GLchar *name) 
     glBindAttribLocation(prog, idx, name);
 }
 void glUseProgram_soloader(GLuint prog) {
-    l_debug("glUseProgram(%u)", prog);
+    g_cur_prog = prog;
     glUseProgram(prog);
+}
+
+/* texture traces (first frames only) */
+static GLuint g_tex2d;
+void glBindTexture_soloader(GLenum target, GLuint tex) {
+    if (target == GL_TEXTURE_2D) g_tex2d = tex;
+    if (TRACE_FRAME()) l_debug("  bindTexture(0x%x, %u)", target, tex);
+    glBindTexture(target, tex);
+}
+void glTexImage2D_soloader(GLenum target, GLint level, GLint ifmt, GLsizei w, GLsizei h, GLint border, GLenum fmt, GLenum type, const void *px) {
+    if (g_frame < 400) l_debug("texImage2D(tex %u lvl %d ifmt=0x%x %dx%d fmt=0x%x type=0x%x data=%p)", g_tex2d, level, ifmt, w, h, fmt, type, px);
+    glTexImage2D(target, level, ifmt, w, h, border, fmt, type, px);
 }

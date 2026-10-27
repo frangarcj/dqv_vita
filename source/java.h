@@ -16,6 +16,7 @@ int  dqv_unity_player_boot(void);
 /* One iteration of the UnityMain loop (nativeRender). 0 = Unity asked to quit. */
 int  dqv_unity_player_frame(void);
 void dqv_unity_player_pause(void);
+void dqv_unity_player_resize(void);   /* repeat nativeResize once the engine runs */
 void dqv_unity_player_resume(void);
 void dqv_unity_player_quit(void);
 

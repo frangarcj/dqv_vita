@@ -25,6 +25,10 @@
  * boots (the 35 MiB of .so images and vitaGL live outside of this heap). */
 int _newlib_heap_size_user = DQV_HEAP_MB * 1024 * 1024;
 
+/* libsdlib_android's OpenSL ES output is 32 kHz stereo: the SDK's libOpenSLES only repeats samples by integer
+ * cycles, so the output rate must match the stream (audio option A, re/audio_draft.c). */
+int _opensles_user_freq = 32000;
+
 #ifdef USE_SCELIBC_IO
 int sceLibcHeapSize = 4 * 1024 * 1024;
 #endif

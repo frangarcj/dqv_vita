@@ -909,6 +909,13 @@ int dqv_unity_player_frame(void) {
     return (N.nativeRender(&jni, FAKE_OBJ) & 0xff) ? 1 : 0;
 }
 
+/* surfaceChanged: on Android the Java side queues nativeResize() to the UnityMain thread, where it is processed
+ * AFTER the engine finished initialising; a nativeResize before the first nativeRender is ignored (Screen.width/
+ * height stay 128x128 and everything renders into a 128x128 corner). Call this again after the first frames. */
+void dqv_unity_player_resize(void) {
+    if (N.nativeResize) N.nativeResize(&jni, FAKE_OBJ, DQV_SCREEN_W, DQV_SCREEN_H, DQV_SCREEN_W, DQV_SCREEN_H);
+}
+
 /* Activity.onPause(): nativePause() returns true => Unity wants to shut down -> then nativeDone(). */
 void dqv_unity_player_pause(void) { if (N.nativePause) N.nativePause(&jni, FAKE_OBJ); }
 void dqv_unity_player_resume(void) {

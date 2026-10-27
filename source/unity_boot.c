@@ -46,6 +46,7 @@ static int unity_main_thread(SceSize args, void *argp) {
         if (frame < 20 || (frame % 60) == 0)
             l_success("UnityMain: nativeRender #%u returned %d after %u ms", frame, cont, (unsigned)(dt / 1000));
         if (!cont) break;
+        if (frame == 0 || frame == 1 || frame == 3) { l_info("UnityMain: nativeResize(%dx%d) after frame %u", DQV_SCREEN_W, DQV_SCREEN_H, frame); dqv_unity_player_resize(); }
         frame++;
     }
     l_warn("UnityMain: nativeRender returned false (Application.Quit), calling nativeDone");
