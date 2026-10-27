@@ -18,6 +18,7 @@
 #include "game/CharaTest.hpp"
 #include "game/FxTest.hpp"
 #include "game/Levels.hpp"
+#include "game/DevCheats.hpp"
 #include "game/NativeManager.hpp"
 #include "game/Sound.hpp"
 #include "miniunity.hpp"
@@ -67,6 +68,7 @@ int dqv_game_run() {
   Levels::Build("mainData");                         // scene 0: Main Camera + Boot
 #endif
 
+  DevCheats::Create();                              // WP3: cfg-driven tester aids (nodamage / noencount / gold / party_hp / warp / heropos), inert without keys
   perf::LogMemory("boot");
   unsigned frame = 0;
   std::string perfScene = NativeManager::s_sceneName; double perfSum = 0; unsigned perfN = 0; double perfWorst = 0;

@@ -119,7 +119,20 @@ Logs: `ux0:data/dqv/dqvn1.log` (errors only in the release build).
 | opening / ending (`opening`, `staffroll`, `fin`) | same names | OK: title backdrop, credits with petals, "The End" | `staffroll` returns to `caout1` after ~500 frames (credits list shorter than the real roll? WP6 to check against Endroll.cs timing) |
 | surechigai | `surechigai` | title backdrop + DQ logo, no UI | needs a real session (WP6/WP3) |
 | monster recruit (`DebugSetValue(0x20)`) | tried in `mon_b` | native DABT inside the debug call itself (garbage pointer): the debug case needs state a warp from the title does not have | not covered; recruiting needs the real game (old man UI) |
+| first cave (`dab1`, `daf1`) real walk, random encounters | cfg `warp=dab1 nodamage=1 gold=500 party_hp=300 heropos=1` + `tools/coverage/cave_walk.txt` (pad only) | OK: stairs dab1 -> daf1 and back, 2 real random encounters (`btlda1`, 3 slimes), the battle command UI is driven with the pad (PadFocus: Items window, focus marker), flee/result messages, no STUB / UNPORTED / ERR / DABT, steady 28 Hz (busy 3.4 ms/frame) | chests visible but not opened (blind walking, no path); hero name shows as `WWWWWWWW` after a warp (warp artefact: no name entered) |
+| New Game intro, ship cabin / deck, castle (real play, pad only) | `tools/padonly_to_cabin.txt` | OK to the ship deck (`snb1a` -> `snf1a` -> `snout` -> `snf1b`), cutscenes advance with Cross taps | the game writes saves only at New Game / church; milestone files in `re/saves/` |
 | bank, boat, carriage, monster sanctuary, chapter title cards | - | not reachable by warp: need event flags / `StoryStatus::setVehicleEnable` instance (not exported) / walking | open: add `FieldPlayerManager`/`StoryStatus` singletons by decompiling their `getSingleton` accessors |
+
+### Debug options (testers)
+Keys in `ux0:data/dqv/config.txt` (all slots) or `dqvn<slot>.cfg`, inert unless present (`game/DevCheats.hpp`):
+| key | effect |
+|---|---|
+| `nodamage=1` | the party takes no damage (`status::PartyStatusUtility::setNoDamageEnable`, re-armed every 30 frames) |
+| `noencount=1` | no random encounters (`btl::Encount::brew` patched to return 0; execField / execDungeon start a battle only when it returns non-zero) |
+| `gold=N` | set the gold once, ~2.5 s after the first real map loaded (the title backdrop does not count) |
+| `party_hp=N` / `party_mp=N` | max HP / MP of the 8 party slots at the same moment (there is no level setter in the native debug interface) |
+| `warp=<map>` | after boot, start in map `<map>` (`warp_chapter=N`, default 1; `warp_delay=F`, default 150 frames); map short names: `dumpmaps` in a `warp<slot>.on` script, e.g. `caout1` (town), `dab1` (cave), `snb1a` (ship cabin) |
+| `heropos=1` | log `CHARA0 pos` (hero position as sent by the native) whenever it changes |
 
 ## Open problems / next steps
 

@@ -15,6 +15,7 @@
 #include "game/Global.hpp"
 #include "game/ParticleSystem.hpp"
 #include "game/PadFocus.hpp"
+#include "game/DevCheats.hpp"
 #include "game/SceneCamera.hpp"
 #include "game/Sepia.hpp"
 #include "game/Sound.hpp"
@@ -187,7 +188,7 @@ void NativeManager::cmd_chara() {
   if (btst(num, 8192)) {
     Vector3 v = GetVector3();
     if (chara) { chara->SetPosition(v); chara->m_billboard_request = true; }
-    if ((num & 0xFF) == 0) { static Vector3 s_last; if ((v - s_last).magnitude() > 0.001f) { l_info("CHARA0 pos f%d (%.3f, %.3f, %.3f)", s_frame, v.x, v.y, v.z); s_last = v; } }   // hero position as sent by the native (walk tests)
+    if ((num & 0xFF) == 0 && DevCheats::HeroPosLog()) { static Vector3 s_last; if ((v - s_last).magnitude() > 0.001f) { l_info("CHARA0 pos f%d (%.3f, %.3f, %.3f)", s_frame, v.x, v.y, v.z); s_last = v; } }   // hero position as sent by the native (walk tests)
   }
   if (btst(num, 16384)) { int n2 = GetInt(); if (chara) chara->SetPattern(n2 & 0xFF, n2 >> 8); }
   if (btst(num, 32768)) { Vector3 v = GetVector3(); if (chara) chara->SetFieldPosition(v); }

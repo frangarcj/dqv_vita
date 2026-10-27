@@ -13,4 +13,4 @@
 //   dumpmaps                    log every map id and its short name ("MAP <id> <name>")
 //   battle MAP GROUPS...        same as BattleTest ("battle btlca1 1x2")
 #pragma once
-namespace WarpTest { bool Requested(); void Create(); }
+namespace WarpTest { bool Requested(); void Create(); void CreateFromCfg(); }      // CreateFromCfg: cfg `warp=<map>` [`warp_chapter=N`, `warp_delay=F`] on top of the normal boot (DevCheats)

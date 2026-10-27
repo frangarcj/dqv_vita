@@ -12,6 +12,7 @@
 #include "loader/loader.h"
 #include "miniunity.hpp"
 #include "native/native_bridge.hpp"
+#include "platform/cfg.hpp"
 #include "utils/logger.h"
 
 using namespace miniunity;
@@ -112,6 +113,14 @@ bool Requested() {
   }
   fclose(f);
   return true;
+}
+void CreateFromCfg() {
+  g_lines.clear();
+  g_delay = Cfg::GetInt("warp_delay", 150);
+  g_lines.push_back("chapter " + std::to_string(Cfg::GetInt("warp_chapter", 1)));
+  g_lines.push_back("town " + Cfg::Get("warp"));
+  l_info("WarpTest: cfg warp=%s (chapter %d, delay %d)", Cfg::Get("warp").c_str(), Cfg::GetInt("warp_chapter", 1), g_delay);
+  Create();
 }
 void Create() {
   GameObject* g = new GameObject("WarpDriver");
