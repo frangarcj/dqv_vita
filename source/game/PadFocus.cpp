@@ -1,6 +1,7 @@
 // game/PadFocus.cpp -- OWNER: WP3.  See PadFocus.hpp.
 #include "game/PadFocus.hpp"
 #include <cmath>
+#include <string>
 #include <vector>
 #include "game/MenuPortItem.hpp"
 #include "game/Sound.hpp"
@@ -140,10 +141,18 @@ static MenuParts* ByGamepad(MenuPortItem* it, int code) {
   return nullptr;
 }
 
+static void DebugLive() {
+  static std::string last;
+  std::string cur;
+  for (MenuPortItem* it : s_live) { int n = 0; for (MenuParts* b : it->m_buttonList) if (Usable(b)) n++; char buf[96]; snprintf(buf, sizeof(buf), "[p%d t%d pad%d can%d act%d btn%d]", (int)it->m_port, (int)it->m_type, (int)it->m_bPad, (int)it->m_bCancel, (int)it->m_bActive, n); cur += buf; }
+  if (cur != last) { last = cur; l_debug("PadFocus live: %s", cur.c_str()); }
+}
 void EndFrame() {
+  DebugLive();
   if (ModalRecent()) { s_owner = nullptr; s_focus = nullptr; s_ownsNow = true; return; }          // InputName drives the pad itself
   MenuPortItem* owner = nullptr;
-  for (MenuPortItem* it : s_live) if (HasButtons(it) && (!owner || it->m_port > owner->m_port)) owner = it;
+  for (MenuPortItem* it : s_live)                                    // pad-capable screens (native setup msg bPad) first, then the highest port number (= opened last)
+    if (HasButtons(it) && (!owner || (it->m_bPad && !owner->m_bPad) || (it->m_bPad == owner->m_bPad && it->m_port > owner->m_port))) owner = it;
   if (owner != s_owner) {
     s_focus = nullptr; s_owner = owner; s_hold = 0;
     if (owner) { s_focus = Initial(owner); l_debug("PadFocus: owner port %d type %d, focus button %d", (int)owner->m_port, (int)owner->m_type, s_focus ? (int)s_focus->m_buttonId : -1); }
