@@ -272,8 +272,13 @@ void NativeManager::cmd_mesh() {
   if (mc) {
     mc->SetPosition(pos);
     Mesh* mesh = mc->m_mesh2;
-    if (mesh) { mesh->Clear(); mesh->vertices = vtx; mesh->uv = uv; mesh->colors32 = col; mesh->SetTriangles(tri); }
-    // TODO(WP5a): swap m_mesh2 / m_meshFilter.mesh like the C# does (double buffering)
+    if (mesh) {
+      mesh->Clear(); mesh->vertices = vtx; mesh->uv = uv; mesh->colors32 = col; mesh->SetTriangles(tri);
+      // C#: m_mesh2 = m_meshFilter.mesh; m_meshFilter.mesh = mesh;   (two meshes alternate; direct pointer swap = no clone of the instance getter)
+      Mesh* prev = mc->m_meshFilter->sharedMesh ? mc->m_meshFilter->sharedMesh : new Mesh();
+      mc->m_meshFilter->sharedMesh = mesh; mc->m_meshFilter->meshIsInstance = true;
+      mc->m_mesh2 = prev;
+    }
     mc->SetVisible(true);
   }
 }
