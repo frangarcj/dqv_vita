@@ -1,8 +1,10 @@
 // game/InputName.cpp -- OWNER: WP4b.  Port of InputName.cs (see InputName.hpp).
 #include "game/Layout.hpp"
 #include "game/InputName.hpp"
+#include "game/PadFocus.hpp"
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
+#include <cmath>
 
 static const char16_t C_NA = u'＠';        // '＠' = no key
 static const char16_t C_ALPHABET[70] = {
@@ -72,8 +74,106 @@ static bool HasVisibleChar(const std::u16string& s) {
   return false;
 }
 
+void InputName::ApplyAction(int state, MenuParts* hit) {
+      bool flag2 = false;
+      switch (state) {
+        case 1: SetMode(0); hit = nullptr; break;
+        case 2: SetMode(1); hit = nullptr; break;
+        case 3:
+          if (m_shiftNum == 1) { m_bShift = !m_bShift; SetMode(m_mode); }
+          else if (!m_result.empty()) {
+            int num7 = m_mojisLen >> m_shiftNum, num8 = (int)m_result.size() - 1, num9 = m_pushedIds[num8], num10 = num9 % num7, num11 = num10 + num7;
+            m_mojis = MojiSet(m_mojiModes[num8]);
+            if (m_mojis[num10] != m_mojis[num11]) {
+              num9 = (m_pushedIds[num8] = (num9 == num11) ? num10 : num11);
+              m_result = m_result.substr(0, num8) + m_mojis[num9]; flag2 = true;
+            }
+            m_mojis = MojiSet(m_mode);
+          }
+          break;
+        case 4: case 5:
+          if (!m_result.empty()) {
+            int mul = state == 4 ? 2 : 3;
+            int num12 = m_mojisLen >> 2, num13 = (int)m_result.size() - 1, num14 = m_pushedIds[num13], num15 = num14 % num12, num16 = num15 + num12 * mul;
+            m_mojis = MojiSet(m_mojiModes[num13]);
+            if (m_mojis[num15] != m_mojis[num16]) {
+              num14 = (m_pushedIds[num13] = (num14 == num16) ? num15 : num16);
+              m_result = m_result.substr(0, num13) + m_mojis[num14]; flag2 = true;
+            }
+            m_mojis = MojiSet(m_mode);
+          }
+          break;
+        case 6:
+          if (!m_result.empty()) { int num = (int)m_result.size() - 1; m_pushedIds[num] = -1; m_result = m_result.substr(0, num); flag2 = true; }
+          break;
+        case 7: {
+          if (m_result.empty()) break;
+          bool flag3 = HasVisibleChar(m_result);
+          if (m_bCampaign) flag3 = (int)m_result.size() == m_max;
+          if (flag3) m_status = 1;
+          break;
+        }
+        case 8: m_status = -1; break;
+        case 11:
+          if (m_bDefName) { m_bDefName = false; m_result.clear(); }
+          if ((int)m_result.size() < m_max) {
+            m_mojiModes[m_result.size()] = m_mode;
+            m_pushedIds[m_result.size()] = hit->m_buttonId;
+            if (m_bShift) { m_result += m_mojis[hit->m_buttonId + (m_mojisLen >> 1)]; m_bShift = false; SetMode(m_mode); }
+            else m_result += m_mojis[hit->m_buttonId];
+            flag2 = true;
+          }
+          break;
+      }
+      if (flag2) {
+        int num17 = 0;
+        m_text->text = MakeDispName(m_result);
+        if (m_bCampaign) num17 = ((int)m_result.size() != m_max) ? 3 : 0;
+        else { bool flag4 = HasVisibleChar(m_result); num17 = (!flag4 || m_result.empty()) ? 3 : 0; }
+        m_etc[6]->m_list[0]->m_intChanger(num17);
+      }
+    }
+
+
+// [WP3] physical-button path.  Focus = index into m_chars (5 columns); d-pad moves (skipping unused keys), the list scrolls like the touch knob, Cross presses.
+void InputName::PadUpdate() {
+  PadFocus::Modal();
+  int t = TouchPad::m_toggle & ~0x100, h = TouchPad::m_press;
+  int dx = 0, dy = 0;
+  if (t & 1) dy = -1; else if (t & 2) dy = 1; else if (t & 4) dx = -1; else if (t & 8) dx = 1;      // dy: +1 = next row (down)
+  if (h & 0xF) { m_padHold++; if (!(dx | dy) && m_padHold > 16 && (m_padHold % 5) == 0) { dy = (h & 1) ? -1 : (h & 2) ? 1 : 0; dx = dy ? 0 : ((h & 4) ? -1 : 1); } } else m_padHold = 0;
+  int num = m_mojisLen >> m_shiftNum;
+  auto valid = [&](int i) { return i >= 0 && i < num && i < (int)m_chars.size() && m_chars[i] != nullptr && m_mojis[i] != C_NA; };
+  if (!valid(m_padFocus)) { m_padFocus = 0; while (m_padFocus < num && !valid(m_padFocus)) m_padFocus++; }
+  if (dx || dy) {
+    int cols = 5, rows = (num + cols - 1) / cols, c = m_padFocus % cols, r = m_padFocus / cols;
+    for (int guard = 0; guard < 40; guard++) {
+      c = (c + dx + cols) % cols; r = (r + dy + rows) % rows;
+      if (valid(r * cols + c)) { m_padFocus = r * cols + c; break; }
+    }
+    Sound::PlaySE(300);
+  }
+  // scroll so that the focused row is visible (same maths as the knob drag in Update)
+  {
+    int r = m_padFocus / 5;
+    float rootZ = std::fmin(std::fmax(BTN_Y_SPAN * (float)(r - 1), 0.f), m_tail > 0.f ? m_tail : 0.f);
+    m_root->setPosition(Vector3(0.f, 0.f, rootZ));
+    if (m_nobu && m_tail > 0.f) { Vector3 lp = m_nobu->transform()->localPosition; lp.y = m_scrU - rootZ / m_tail * (m_scrU - m_scrD); m_nobu->transform()->localPosition = lp; }
+  }
+  MenuParts* focus = valid(m_padFocus) ? m_chars[m_padFocus] : nullptr;
+  if ((t & 0x200) && focus) { m_hit = focus; ApplyAction(11, focus); Sound::PlaySE(300); m_hit = nullptr; }
+  if (t & 0x1000) { ApplyAction(6, nullptr); Sound::PlaySE(300); }                    // Square: delete
+  if (t & 0x800) { ApplyAction(3, nullptr); Sound::PlaySE(300); }                     // Triangle: shift
+  if (t & 0x10) ApplyAction(1, nullptr);                                              // L: alphabet page
+  if (t & 0x20) ApplyAction(2, nullptr);                                              // R: accent page
+  if (TouchPad::m_bToggleESC) { TouchPad::m_bToggleESC = false; ApplyAction(7, nullptr); }   // Start (= Escape key in vita_input): enter
+  if ((t & 0x400) && !m_bDisableBack) { m_status = -1; Sound::PlaySE(300); }          // Circle: back
+  PadFocus::ShowMarker(m_status == 9 ? nullptr : (valid(m_padFocus) ? m_chars[m_padFocus] : nullptr));
+}
+
 void InputName::Update() {
   if (m_status == 9) return;
+  if (!m_chars.empty() && m_nobu) PadUpdate();
   RawPads& pad = TouchPad::m_pad;
   if (!m_bDisableBack && TouchPad::m_bToggleESC) { m_status = -1; Sound::PlaySE(300); }
   if (m_status == -1) {
@@ -104,65 +204,7 @@ void InputName::Update() {
       }
       return;
     }
-    if (m_pushed) {
-      bool flag2 = false;
-      switch (m_state) {
-        case 1: SetMode(0); m_hit = nullptr; break;
-        case 2: SetMode(1); m_hit = nullptr; break;
-        case 3:
-          if (m_shiftNum == 1) { m_bShift = !m_bShift; SetMode(m_mode); }
-          else if (!m_result.empty()) {
-            int num7 = m_mojisLen >> m_shiftNum, num8 = (int)m_result.size() - 1, num9 = m_pushedIds[num8], num10 = num9 % num7, num11 = num10 + num7;
-            m_mojis = MojiSet(m_mojiModes[num8]);
-            if (m_mojis[num10] != m_mojis[num11]) {
-              num9 = (m_pushedIds[num8] = (num9 == num11) ? num10 : num11);
-              m_result = m_result.substr(0, num8) + m_mojis[num9]; flag2 = true;
-            }
-            m_mojis = MojiSet(m_mode);
-          }
-          break;
-        case 4: case 5:
-          if (!m_result.empty()) {
-            int mul = m_state == 4 ? 2 : 3;
-            int num12 = m_mojisLen >> 2, num13 = (int)m_result.size() - 1, num14 = m_pushedIds[num13], num15 = num14 % num12, num16 = num15 + num12 * mul;
-            m_mojis = MojiSet(m_mojiModes[num13]);
-            if (m_mojis[num15] != m_mojis[num16]) {
-              num14 = (m_pushedIds[num13] = (num14 == num16) ? num15 : num16);
-              m_result = m_result.substr(0, num13) + m_mojis[num14]; flag2 = true;
-            }
-            m_mojis = MojiSet(m_mode);
-          }
-          break;
-        case 6:
-          if (!m_result.empty()) { int num = (int)m_result.size() - 1; m_pushedIds[num] = -1; m_result = m_result.substr(0, num); flag2 = true; }
-          break;
-        case 7: {
-          if (m_result.empty()) break;
-          bool flag3 = HasVisibleChar(m_result);
-          if (m_bCampaign) flag3 = (int)m_result.size() == m_max;
-          if (flag3) m_status = 1;
-          break;
-        }
-        case 8: m_status = -1; break;
-        case 11:
-          if (m_bDefName) { m_bDefName = false; m_result.clear(); }
-          if ((int)m_result.size() < m_max) {
-            m_mojiModes[m_result.size()] = m_mode;
-            m_pushedIds[m_result.size()] = m_hit->m_buttonId;
-            if (m_bShift) { m_result += m_mojis[m_hit->m_buttonId + (m_mojisLen >> 1)]; m_bShift = false; SetMode(m_mode); }
-            else m_result += m_mojis[m_hit->m_buttonId];
-            flag2 = true;
-          }
-          break;
-      }
-      if (flag2) {
-        int num17 = 0;
-        m_text->text = MakeDispName(m_result);
-        if (m_bCampaign) num17 = ((int)m_result.size() != m_max) ? 3 : 0;
-        else { bool flag4 = HasVisibleChar(m_result); num17 = (!flag4 || m_result.empty()) ? 3 : 0; }
-        m_etc[6]->m_list[0]->m_intChanger(num17);
-      }
-    }
+    if (m_pushed) ApplyAction(m_state, m_hit);
     if (m_hit) { m_hit->SetPush(false); m_hit = nullptr; }
     m_pushed = false;
     m_state = 0;

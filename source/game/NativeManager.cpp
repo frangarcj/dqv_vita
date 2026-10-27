@@ -14,6 +14,7 @@
 #include "game/Field.hpp"
 #include "game/Global.hpp"
 #include "game/ParticleSystem.hpp"
+#include "game/PadFocus.hpp"
 #include "game/SceneCamera.hpp"
 #include "game/Sepia.hpp"
 #include "game/Sound.hpp"
@@ -361,6 +362,7 @@ void NativeManager::ReleaseStage() {
 void NativeManager::Update() { Update(TouchPad::m_press, TouchPad::m_toggle); }
 
 void NativeManager::Update(int padPress, int padToggle) {
+  PadFocus::Mask(padPress, padToggle);        // [WP3] a MenuPortItem screen has the focus: its d-pad / A / B must not also reach the field logic
   m_input_offset = 0;
   if (m_camera_flag > 0) {
     m_camera_flag = 0;
@@ -465,3 +467,5 @@ void NativeManager::Update(int padPress, int padToggle) {
   }
   if (Sound::s_bgmState != 0) Sound::SystemUpdate();
 }
+
+const char* DqvCurrentScene() { return NativeManager::s_sceneName.c_str(); }       // input script `sync` command (platform/vita_input.cpp)

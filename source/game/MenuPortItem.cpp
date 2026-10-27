@@ -2,6 +2,7 @@
 #include "game/Layout.hpp"
 #include "game/MenuPortItem.hpp"
 #include "game/MenuPortSystem.hpp"
+#include "game/PadFocus.hpp"
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
 #include "utils/logger.h"
@@ -111,6 +112,7 @@ void MenuPortItem::Update(int pushState, Ray& ray) {
   }
   m_bDrawRequest = false;
   if (!m_enableInput) return;
+  if (m_objectActive && m_bDraw) PadFocus::Register(this);      // [WP3] physical-button focus (PadFocus.cpp)
   switch (pushState) {
     case 1:
       for (MenuParts* button : m_buttonList) {

@@ -19,6 +19,7 @@
 #include "utils/logger.h"
 
 using namespace miniunity;
+const char* DqvCurrentScene();                 // game/NativeManager.cpp: last map loaded by the native side (script `sync`)
 
 /*
  * Input script (headless emulator runs: Vita3K key injection does not reach the guest).  File: ux0:data/dqv/input_script<slot>.txt (read when it exists).
@@ -28,6 +29,7 @@ using namespace miniunity;
  *     <F> tap   <btn>[,<btn>] [n=2]     press for n frames              <F>-<T>/<P> tap <btn>    repeat every P frames from F to T
  *     <F> touch <x> <y> [n=3]           finger down at (x,y) for n frames and lift (a tap)      <F>-<T>/<P> touch <x> <y> [n]
  *     <F> drag  <x0> <y0> <x1> <y1> [n=10]   finger swipe             <F> stick <lx> <ly> [<rx> <ry>]   analog sticks 0..255 (128 = centre)
+ *     <F> sync  <text> [tap <btn> <period>]                   hold the script until NativeManager's last loaded map path contains <text>; later events are then relative to that moment
  *     <F> log   <text>                  write a marker line to the log   <F> quit                  Application.Quit() (clean end of a headless run)
  */
 namespace vita_input {
@@ -46,10 +48,12 @@ static float g_moved;
 struct Sample { bool down; float x, y; };
 
 // ------------------------------------------------------------------------------------------------ script
-enum ActType { A_BTN_ON, A_BTN_OFF, A_TOUCH, A_TOUCH_UP, A_STICK, A_LOG, A_QUIT };
+enum ActType { A_BTN_ON, A_BTN_OFF, A_TOUCH, A_TOUCH_UP, A_STICK, A_LOG, A_QUIT, A_SYNC };
 struct Act { int frame; ActType type; unsigned mask; float x, y; int a, b; std::string text; };
 static std::vector<Act> g_script;
 static size_t g_scriptNext;
+static int g_scriptBase;                       // `sync`: events after it are relative to the frame the condition became true
+static bool g_scriptWait;
 static unsigned g_sButtons;                    // buttons held by the script
 static bool g_sTouchDown; static float g_sX, g_sY;
 static int g_sLx = 128, g_sLy = 128, g_sRx = 128, g_sRy = 128;
@@ -107,6 +111,10 @@ static void LoadScript() {
       } else if (cmd == "log") {
         std::string t; for (size_t i = 2; i < w.size(); i++) { if (i > 2) t += ' '; t += w[i]; }
         Add(fr, A_LOG, 0, 0, 0, 0, 0, t.c_str());
+      } else if (cmd == "sync" && w.size() >= 3) {
+        unsigned m = 0; int per = 0;                                      // optional: `sync <text> tap <btn> <period>` taps while waiting
+        if (w.size() >= 6 && w[3] == "tap") { m = ParseButtons(w[4]); per = atoi(w[5].c_str()); }
+        Add(fr, A_SYNC, m, 0, 0, per, 0, w[2].c_str());
       } else if (cmd == "quit") {
         Add(fr, A_QUIT);
       } else { l_warn("input script %s:%d: cannot parse '%s'", path, lineNo, cmd.c_str()); break; }
@@ -118,8 +126,15 @@ static void LoadScript() {
 }
 
 static void RunScript(int frame) {
-  while (g_scriptNext < g_script.size() && g_script[g_scriptNext].frame <= frame) {
-    const Act& a = g_script[g_scriptNext++];
+  while (g_scriptNext < g_script.size() && g_script[g_scriptNext].frame + g_scriptBase <= frame) {
+    const Act& a = g_script[g_scriptNext];
+    if (a.type == A_SYNC) {                    // `<F> sync <map substring>`: hold the script until the native side loaded a map whose path contains the text
+      if (strstr(::DqvCurrentScene(), a.text.c_str())) { g_scriptBase = frame - a.frame; g_scriptWait = false; l_info("SCRIPT f%d: sync '%s' reached", frame, a.text.c_str()); g_scriptNext++; continue; }
+      if (!g_scriptWait) { g_scriptWait = true; l_info("SCRIPT f%d: waiting for scene '%s'", frame, a.text.c_str()); }
+      if (a.a > 0 && a.mask) { if (frame % a.a == 0) g_sButtons |= a.mask; else if (frame % a.a == 2) g_sButtons &= ~a.mask; }
+      return;
+    }
+    g_scriptNext++;
     switch (a.type) {
       case A_BTN_ON: g_sButtons |= a.mask; break;
       case A_BTN_OFF: g_sButtons &= ~a.mask; break;
@@ -128,6 +143,7 @@ static void RunScript(int frame) {
       case A_STICK: g_sLx = a.a & 0xFF; g_sLy = (a.a >> 8) & 0xFF; g_sRx = a.b & 0xFF; g_sRy = (a.b >> 8) & 0xFF; break;
       case A_LOG: l_info("SCRIPT f%d: %s", frame, a.text.c_str()); break;
       case A_QUIT: l_info("SCRIPT f%d: quit", frame); Application::Quit(); break;
+      default: break;
     }
   }
 }

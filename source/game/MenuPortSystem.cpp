@@ -4,6 +4,7 @@
 #include "game/Boot.hpp"
 #include "game/Global.hpp"
 #include "game/SceneCamera.hpp"
+#include "game/PadFocus.hpp"
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
 #include "game/UiSelfTest.hpp"
@@ -138,6 +139,7 @@ void MenuPortSystem::internalUpdate() {
     case 3: s_pushState = 0; break;
     case 4: if (!pressRay) s_pushState = 0; break;
   }
+  PadFocus::BeginFrame();                    // [WP3] physical-button focus: Circle -> cancel button, see PadFocus.cpp
   for (short num2 = 1; num2 < 32; num2++) {
     MenuPort* menuPort2 = s_ports[num2];
     for (MenuPort::Param param2 = Receive(num2); param2; param2 = Receive(num2)) {
@@ -145,6 +147,7 @@ void MenuPortSystem::internalUpdate() {
     }
     if (menuPort2) menuPort2->Update(s_pushState, s_ray);
   }
+  PadFocus::EndFrame();
   if (TouchPad::m_bToggleESC) {
     ApplicationQuit::Create();
     TouchPad::m_bToggleESC = false;

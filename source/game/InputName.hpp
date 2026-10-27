@@ -16,6 +16,8 @@ public:
   void SetLanguage(int lng, int resultMax);
   void SetMode(int mode);
   void Update() override;
+  void ApplyAction(int state, MenuParts* hit);          // the release handler (touch) / pad actions: 1,2 mode  3 shift  4,5 accent  6 delete  7 enter  8 back  11 key `hit`
+  void PadUpdate();                                      // [WP3] physical-button focus (d-pad moves, Cross presses, Square delete, Triangle shift, L/R mode, Start enter, Circle back)
 
   static std::string ToUtf8(const std::u16string& s);
   static std::u16string FromUtf8(const std::string& s);
@@ -45,6 +47,7 @@ private:
   int m_baseUFrame = 287;
   bool m_bDisableBack = false;
   std::string m_etcText[7];
+  int m_padFocus = 0, m_padHold = 0;
 
   MenuParts* MakeNameButton(Vector3 bpos, int bid, Transform* prt);
   std::string MakeDispName(const std::u16string& str);
