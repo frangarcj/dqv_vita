@@ -65,6 +65,9 @@ Install `dqvn.vpk` (from the [Releases](../../releases) page, or build it yourse
 | `lang` | `en` (default), `ja`, `ko`, `zh-tw`, `zh-cn` | game language (menus, native text, fonts). Changing it does not touch your saves. |
 | `confirm` | `circle` | swap Cross/Circle (Japanese layout) |
 | `layout` | `landscape` (default), `split`, `portrait` | screen layout: full 960x544 world with the UI panel on the right / world beside the panel / the original portrait pillar-box. `ui_side=left` puts the panel on the left. |
+| `battle_layout` | `large` (default), `panorama`, `panel`, `band` | landscape battles: whole-surface 3D view with the zoom auto-fitted to the monsters / fixed `battle_zoom` / no zoom / the original 4:3 band |
+| `battle_zoom` | `100`..`175` (default 150) | zoom of `battle_layout=panorama` |
+| `battle_speed` | `1` (default)..`4` | run the battle logic and animations N times faster (battles only) |
 
 ## Controls
 | Button | Field | Menus |
@@ -78,16 +81,9 @@ Install `dqvn.vpk` (from the [Releases](../../releases) page, or build it yourse
 | Start | quit dialog | |
 | touch screen | everything that was touch-only on Android (name entry, shops, battle commands ...) | |
 
-<<<<<<< HEAD
 ## Saves
 Written by the game itself to `ux0:data/dqv/saves1/` (`data1..5.dat` = adventure logs/autosave, `data9.dat` = system data), in the original Android format. Back that folder up before updating.
 Logs: `ux0:data/dqv/dqvn1.log` (errors only in the release build).
-=======
-`ux0:data/dqv/battletest<slot>.on` (`game/BattleTest`): the game boots normally (title), then after `delay` frames the driver calls libdq5core's own debug entry points, as the original debug menu did: `DebugSetMapName("B-<short battle map>")`, optional `DebugSetValue(12, id, 0)`... `(12,-1,0)` (party; the default debug party is the hero LV14 + Harry), `DebugSetValue(8, g, monster<<16 | count)` for groups 0..3, then `DebugSetValue(8, 4, 0)` = `setTileId` + `Encount::brew` + `Global::startBattle()` (game part 5). File lines: `map btlca1` (the SHORT native name; `unity_load_fld` copies it into a 16-byte stack buffer and builds `map/btl/btlca/stage/btlca1`, so a full path smashes the stack), `mon <id> <count>` (up to 4), `party <id>`, `delay N`, `repeat N`.
-Then drive the existing battle screens with `INPUT_SCRIPT` touches (logical coords, origin bottom-left; Fight (224,165), Attack (104,165), Magic (297,165), target list rows (104,166)/(104,120), spell Cast button (204,97)); pad buttons do not move the MenuPort cursor yet. Verified: map `btlca1` + burr babies (fight to victory, return to the title), `btl_pl_d` + Healslime x2/Gourdzilla/Samigina (attack, spell Woosh with its wind effect, damage numbers, aura effect, party HP/MP updates).
-Battle layout (portrait): `Global.CameraInitParams[1]` view rect (0,0.275,1,0.42) scaled by aspect: the 3D view is the middle band, `SceneCamera.s_clearPlane` blacks the rest.
-Battle layout (landscape, cfg in `config.txt`): `battle_layout=large|panorama|panel|band` (default `large`): `large` = whole surface, zoom auto-fitted to the monsters (measured from their mesh vertices while the battle opens, eased 0.02/frame, <= 1.75), `panorama` = whole surface, `battle_zoom=100..175` (default 150), `panel` = whole surface at 100 %, `band` = the original 4:3 band with black bars (drawn on `Fade::FullCamera(1)`). The scene is zoomed about the monsters' feet; the world is slid left by half a panel while the command/status windows are shown. `battle_speed=1..4` (any layout, default 1) runs the whole host frame (GameUpdate, coroutines, MenuPort, fades) N times per displayed frame while a battle stage is loaded (`NativeManager::InBattleStage`; extra iterations skip Render/Present and advance Time by 1/30 s). Verified: update counter runs 3x at battle_speed=3 with a stable 27 Hz in Vita3K and working menus; attack animations at speed > 1 not inspected.
->>>>>>> 75cf14a (Landscape battles: whole-surface 3D view (battle_layout=large|panorama|panel|band, battle_zoom), battle_speed=1..4, README/07 docs)
 
 ## Troubleshooting
 | symptom | cause / fix |
