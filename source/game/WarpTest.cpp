@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "config.h"
+#include "game/Field.hpp"
 #include "game/MainLoop.hpp"
 #include "loader/loader.h"
 #include "miniunity.hpp"
@@ -58,6 +59,7 @@ public:
     else if (cmd == "raw") { long k; is >> k >> a >> b; DSV((int)k, (unsigned)a, (unsigned)b); }
     else if (cmd == "town") { std::string n; is >> n; auto f = Sym<void (*)(void*, const char*)>("_ZN6Global9startTownEPKc"); if (f && G()) f(G(), n.c_str()); }
     else if (cmd == "townid") { is >> a; auto f = Sym<void (*)(void*, int)>("_ZN6Global9startTownEi"); if (f && G()) f(G(), (int)a); }
+    else if (cmd == "fieldscale") { double sc = 1; is >> sc; Field::SetScale((float)sc); }      // host zoom (native does this itself in flight); >1 exercises the grid edges
     else if (cmd == "dumpmaps") {          // "id name" for every map id the game knows (log lines "MAP <id> <name>")
       auto f = Sym<void (*)(void*, char*, int)>("_ZN6Global14getMapNameByIdEPci");
       if (f && G()) for (int id = 0; id < 1100; id++) { char buf[64] = {0}; f(G(), buf, id); if (buf[0]) l_info("MAP %d %s", id, buf); }

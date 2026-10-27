@@ -1,0 +1,7 @@
+#shots 340,420
+#dur 80
+delay 150
+chapter 5
+field
+wait 40
+fieldpos 52 76

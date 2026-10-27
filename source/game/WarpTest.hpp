@@ -10,6 +10,7 @@
 //   town NAME | townid ID | firsttown | debugtown | field | casino | slimerace | slimetouch | surechigai | book | opening | staffroll | fin | title | load
 //                               Global::startTown(NAME) etc. (g_Global is the object: `this` = &g_Global)
 //   fieldgetpos | fieldpos TX TY   log / set the world-map player position (tiles, 16.16 fixed)
+//   fieldscale S                host zoom of the world-map camera (Field::SetScale)
 //   dumpmaps                    log every map id and its short name ("MAP <id> <name>")
 //   battle MAP GROUPS...        same as BattleTest ("battle btlca1 1x2")
 #pragma once

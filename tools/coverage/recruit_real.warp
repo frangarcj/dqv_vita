@@ -1,0 +1,9 @@
+#input newgame_cabin.txt
+#shots 1250,1400,1500
+#dur 120
+delay 1150
+raw 30 0 0
+wait 20
+monster 0
+wait 60
+battle btl_pl_d 30x2
