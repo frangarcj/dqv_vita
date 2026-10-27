@@ -53,19 +53,11 @@
 /* ---- screen (docs 06 §1) -------------------------------------------------------------------------
  * The game is portrait only. Logical surface = what Screen.width/height report and what every camera
  * renders into (one FBO); it is presented centred on the 960x544 display. "tablet" layout 408x544. */
-#ifdef DQVN_LANDSCAPE                    /* 07_LANDSCAPE.md: the logical surface is the whole display, UI lives in a 408x544 panel (game/Layout.hpp) */
-#define DQV_LOGICAL_W 960
-#define DQV_LOGICAL_H 544
-#define DQV_UI_W      408          /* width of the UI panel in surface pixels (tap slop etc.) */
-#endif
 #ifndef DQV_LOGICAL_W
 #define DQV_LOGICAL_W 408
 #endif
 #ifndef DQV_LOGICAL_H
 #define DQV_LOGICAL_H 544
-#endif
-#ifndef DQV_UI_W
-#define DQV_UI_W DQV_LOGICAL_W
 #endif
 #define DQV_DISPLAY_W 960
 #define DQV_DISPLAY_H 544

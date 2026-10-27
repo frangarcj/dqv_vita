@@ -4,6 +4,7 @@
 #include "game/Chara.hpp"
 #include "game/MainLoop.hpp"
 #include "game/Layout.hpp"
+#include "game/Fade.hpp"
 #include "utils/logger.h"
 
 #include <algorithm>
@@ -18,6 +19,7 @@ GameObject* SceneCamera::s_clearPlane = nullptr;
 Camera* SceneCamera::s_DSSAOrthoCamera = nullptr;
 static Camera* l_camera = nullptr;
 static bool l_bCalcProjection = false;
+static float l_shiftApplied = 0.f;
 static float l_sceneH = 1.f;          // landscape: fraction of the surface height taken by the view band (1 = whole height; battle band 0.56)
 
 void SceneCamera::InitParam::Apply() {
@@ -48,7 +50,7 @@ void SceneCamera::InitParam::Apply() {
       mesh->colors32.assign(array2, array2 + 8);
       mesh->SetTriangles(std::vector<int>{ 0, 1, 2, 2, 3, 0, 4, 5, 6, 6, 7, 4 }, 0);
       meshRenderer->setMaterial(material);
-      s_clearPlane->layer = 8;
+      s_clearPlane->layer = Layout::Wide() ? Fade::FullLayer(1) : 8;       // landscape: drawn by the full-surface camera (the MenuCamera is the panel only)
     }
   } else if (s_clearPlane != nullptr) {
     Object::Destroy(s_clearPlane);
@@ -74,32 +76,50 @@ void SceneCamera::SystemInit() {
   s_DSSAOrthoCamera->clearFlags = CameraClearFlags::Depth;
   s_DSSAOrthoCamera->cullingMask = 2048;
 }
+static void CalcProjection() {
+  if (!l_camera) return;
+  if (l_bCalcProjection) {
+    float num = SceneCamera::s_fov * 1.3333334f;
+    float aspect = 1.f / l_camera->aspect();
+    Matrix4x4 identity = Matrix4x4::identity();
+    l_camera->fieldOfView = num;
+    l_camera->nearClipPlane = SceneCamera::s_nearClip;
+    l_camera->farClipPlane = SceneCamera::s_farClip;
+    Matrix4x4 matrix4x = Matrix4x4::Perspective(num, aspect, SceneCamera::s_nearClip, SceneCamera::s_farClip);
+    float value = matrix4x(0, 0);
+    matrix4x(0, 0) = matrix4x(1, 1);
+    matrix4x(1, 1) = value;
+    if (Layout::Wide()) {
+      // keep the vertical extent of the 0.75 layout (band: DS 4:3 for battle), widen the horizontal one: M11 = f * designAspect / bandHeight, M00 = M11 / realAspect
+      matrix4x(1, 1) = matrix4x(0, 0) * Layout::kDesignAspect / l_sceneH;
+      matrix4x(0, 0) = matrix4x(1, 1) / l_camera->aspect();
+    }
+    identity(1, 3) = SceneCamera::s_yOffset;
+    identity(0, 3) = l_shiftApplied = Layout::ShiftNdc();       // landscape: world slid left while a menu covers the panel (identity otherwise)
+    l_camera->setProjectionMatrix(identity * matrix4x);
+    l_bCalcProjection = false;
+  }
+}
+
+// once per frame (MenuPortSystem::internalUpdate): eases the landscape world shift, re-projects the MainCamera and moves the DSSA ortho camera
+void SceneCamera::LayoutUpdate() {
+  Layout::Update();
+  float sh = Layout::ShiftNdc();
+  if (sh != l_shiftApplied) l_bCalcProjection = true;
+  if (s_DSSAOrthoCamera && Layout::IsLandscape()) {
+    Vector3 p = s_DSSAOrthoCamera->transform()->position();
+    p.x = -sh * s_DSSAOrthoCamera->orthographicSize * s_DSSAOrthoCamera->aspect();
+    s_DSSAOrthoCamera->transform()->setPosition(p);
+  }
+  if (Layout::IsLandscape()) CalcProjection();
+}
 void SceneCamera::SetProjectionFitScreenByWidth() { l_bCalcProjection = true; }
 void SceneCamera::Setup() { SetTarget(Vector3::zero); s_camUp = Vector3::up; l_bCalcProjection = true; }
 void SceneCamera::SetTargetCamera(bool bTarget) { s_targetCamera = bTarget; }
 
 void SceneCamera::Update() {
   if (!l_camera) return;
-  if (l_bCalcProjection) {
-    float num = s_fov * 1.3333334f;
-    float aspect = 1.f / l_camera->aspect();
-    Matrix4x4 identity = Matrix4x4::identity();
-    l_camera->fieldOfView = num;
-    l_camera->nearClipPlane = s_nearClip;
-    l_camera->farClipPlane = s_farClip;
-    Matrix4x4 matrix4x = Matrix4x4::Perspective(num, aspect, s_nearClip, s_farClip);
-    float value = matrix4x(0, 0);
-    matrix4x(0, 0) = matrix4x(1, 1);
-    matrix4x(1, 1) = value;
-    if (Layout::kLandscape && !Layout::Naive()) {
-      // keep the vertical extent of the 0.75 layout (band: DS 4:3 for battle), widen the horizontal one: M11 = f * designAspect / bandHeight, M00 = M11 / realAspect
-      matrix4x(1, 1) = matrix4x(0, 0) * Layout::kDesignAspect / l_sceneH;
-      matrix4x(0, 0) = matrix4x(1, 1) / l_camera->aspect();
-    }
-    identity(1, 3) = s_yOffset;
-    l_camera->setProjectionMatrix(identity * matrix4x);
-    l_bCalcProjection = false;
-  }
+  CalcProjection();
   Transform* t = l_camera->transform();
   if (s_targetCamera) {
     t->setPosition(s_position);

@@ -78,7 +78,7 @@ void MenuMessage::SetCanvasMesh(int indent, Vector2 cursor, float canvasYDif, fl
   Vector2 array2[4];
   Bounds bounds = OwnMesh(m_window->gameObject->GetComponent<MeshFilter>())->bounds;
   float num = (float)MenuParts::s_info[4].m_dps;
-  float num2 = canvasYDif * 450.f / (float)(Layout::kLandscape && !Layout::Naive() ? DQV_UI_W : Screen::width);
+  float num2 = canvasYDif * 450.f / (float)(Layout::Wide() ? Layout::UiW() : Screen::width);
   float num3 = bounds.size().x - num * 1.5f;
   float num4 = bounds.size().z - num * 2.f - num2;
   array[0].Set(bounds.min().x + num * 0.5f, 4.f, bounds.min().z + num + num4 - num2);
@@ -104,6 +104,7 @@ void MenuMessage::SetCanvasMesh(int indent, Vector2 cursor, float canvasYDif, fl
 void MenuMessage::Close() { Debug::LogError("Don't Close."); }
 
 void MenuMessage::SetVisible(bool bShow) {
+  Layout::NotePanel(this, bShow);
   m_window->renderer()->enabled = bShow;
   m_canvas->renderer()->enabled = bShow;
   if (!bShow) {

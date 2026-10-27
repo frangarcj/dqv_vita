@@ -1,0 +1,59 @@
+// game/Layout.cpp -- see Layout.hpp.
+#include "game/Layout.hpp"
+
+#include <cmath>
+#include <set>
+#include "platform/cfg.hpp"
+
+namespace Layout {
+
+static Mode g_mode;
+static bool g_init;
+static void Init() {
+  if (g_init) return;
+  g_init = true;
+#ifdef DQVN_NO_LANDSCAPE
+  g_mode = Mode::Portrait;
+#else
+  std::string v = Cfg::Get("layout", "landscape");
+  if (v == "portrait" || v == "tablet" || v == "phone") g_mode = Mode::Portrait;
+  else if (v == "split") g_mode = Mode::Split;
+  else g_mode = Mode::Landscape;
+#endif
+}
+Mode GetMode() { Init(); return g_mode; }
+bool Naive() { static int v = Cfg::GetInt("land_naive", 0); return v != 0 && IsLandscape(); }
+bool PanelLeft() { static int v = Cfg::Get("ui_side", "right") == "left"; return v != 0; }
+int SurfaceW() { return IsLandscape() ? DQV_DISPLAY_W : DQV_LOGICAL_W; }
+int SurfaceH() { return IsLandscape() ? DQV_DISPLAY_H : DQV_LOGICAL_H; }
+int ViewX0() { return (DQV_DISPLAY_W - SurfaceW()) / 2; }
+int ViewY0() { return (DQV_DISPLAY_H - SurfaceH()) / 2; }
+int UiW() { return (IsLandscape() && !Naive()) ? (int)kPanelW : SurfaceW(); }
+float UiPixelX0() { return (IsLandscape() && !Naive() && !PanelLeft()) ? (float)(SurfaceW() - (int)kPanelW) : 0.f; }
+
+miniunity::Rect UiRect() {
+  if (!IsLandscape() || Naive()) return miniunity::Rect(0.f, 0.f, 1.f, 1.f);
+  float w = kPanelW / SurfaceW();
+  return miniunity::Rect(PanelLeft() ? 0.f : 1.f - w, 0.f, w, 1.f);
+}
+miniunity::Rect WorldRect() {
+  if (GetMode() != Mode::Split || Naive()) return miniunity::Rect(0.f, 0.f, 1.f, 1.f);
+  float w = kPanelW / SurfaceW();
+  return miniunity::Rect(PanelLeft() ? w : 0.f, 0.f, 1.f - w, 1.f);
+}
+
+static std::set<const void*> g_visible;
+static float g_shift;
+void NotePanel(const void* who, bool visible) { if (visible) g_visible.insert(who); else g_visible.erase(who); }
+void Update() {
+  float target = (GetMode() == Mode::Landscape && !Naive() && !g_visible.empty()) ? 1.f : 0.f;
+  g_shift += (target - g_shift) * 0.2f;
+  if (std::fabs(target - g_shift) < 0.005f) g_shift = target;
+}
+float ShiftNdc() {
+  if (g_shift == 0.f) return 0.f;
+  float s = -(kPanelW * 0.5f) / (SurfaceW() * 0.5f) * g_shift;      // slide the picture left by half the panel width
+  return PanelLeft() ? -s : s;
+}
+
+}  // namespace Layout

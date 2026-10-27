@@ -46,7 +46,7 @@ void Field::Init() {
   m_camera->orthographic = true;
   m_camera->rect = Layout::WorldRect();
   m_orthoOriginalSize = 128.f / Layout::Aspect(m_camera->aspect());
-  if (Layout::kLandscape && !Layout::Naive())      // native FieldData::drawBlock always sends 21 x 33 tiles (336 x 528 units): never show more than ~300 units across
+  if (Layout::Wide())      // native FieldData::drawBlock always sends 21 x 33 tiles (336 x 528 units): never show more than ~300 units across
     m_orthoOriginalSize = std::min(m_orthoOriginalSize, 150.f / m_camera->aspect());
   m_camera->orthographicSize = m_orthoOriginalSize;
   m_camera->cullingMask = 512;
@@ -126,7 +126,9 @@ void Field::Release() {
 void Field::SetPosition(float x, float y) {
   if (!m_camera) return;
   m_cpos.Set(x, y);
-  m_camera->transform()->setPosition(Vector3(x, 400.f, 0.f - y));
+  float sx = 0.f;                                       // landscape: slide the map left while a menu covers the panel (Layout::ShiftNdc <= 0)
+  if (Layout::Wide() && Layout::ShiftNdc() != 0.f) sx = -Layout::ShiftNdc() * m_camera->orthographicSize * m_camera->aspect();
+  m_camera->transform()->setPosition(Vector3(x + sx, 400.f, 0.f - y));
 }
 
 void Field::SetColor(Color color) {

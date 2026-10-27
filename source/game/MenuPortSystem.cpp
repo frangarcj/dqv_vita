@@ -3,6 +3,7 @@
 #include "game/ApplicationQuit.hpp"
 #include "game/Boot.hpp"
 #include "game/Global.hpp"
+#include "game/SceneCamera.hpp"
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
 #include "game/UiSelfTest.hpp"
@@ -86,6 +87,7 @@ MenuPort::Param MenuPortSystem::Receive(short port) {
 
 void MenuPortSystem::internalUpdate() {
   bool pressRay = TouchPad::GetPressRay(s_ray);
+  SceneCamera::LayoutUpdate();
   NativeCall::UnityRenderEvent(1);          // "ALWAYS first (even when paused)" (01 §1): uploads the text canvas rasterised by native
   s_framesRendered++;
   if (s_memLogPort >= 0) { char t[40]; snprintf(t, sizeof(t), "after close of port %d", s_memLogPort); LogUiMem(t); s_memLogPort = -1; }

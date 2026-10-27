@@ -50,6 +50,14 @@ and screenshots are requested by the app itself at the given *frame numbers* (`u
 * Data layout (`ux0:data/dqv/`, shared with `port/`): `lib/*.so`, `main.obb`, `assets/filelist.bin`, `pack/` (199 MB), `saves/` (DevInit save dir), `dqvn.log`, optional `trace.on`, `trace/`, `dqvn.cfg`.
 * Constants (paths, load addresses, 408x544 logical size, language, device info) are in `source/config.h`.
 
+### Screen layout (landscape, 07_LANDSCAPE.md)
+
+Runtime setting `layout=landscape|split|portrait` in `ux0:data/dqv/config.txt` (read through `platform/cfg`, a per-slot `dqvn<slot>.cfg` overrides it; `ui_side=left` puts the panel on the left). Default **landscape**: the 960x544 surface is the world (cameras keep the vertical extent of the
+game's 0.75 "tablet" layout and widen the horizontal one), the UI is the unchanged 408x544 tablet layout in a rect-clipped `MenuCamera` panel on the right; while a menu/message window is shown the world slides left by half a panel (`Layout::ShiftNdc`) so the party stays visible.
+`split` = world in the 552 px left of the panel (nothing overlaps), `portrait` = the old 408x544 pillar-boxed surface. CMake `-DDQVN_LANDSCAPE=OFF` is a kill switch (portrait only). All layout code goes through `game/Layout.hpp` (`Layout::Aspect(cameraAspect)` replaces every
+`Camera.aspect` read of the C#; `UiRect/WorldRect`); **never read `Camera.aspect`/`Screen.width` directly in ported UI/camera code**. Things that must cover the whole surface although the MenuCamera is only the panel (fades, battle clear plane, Capture effects) live on the full-surface cameras of `Fade::FullCamera`.
+Input scripts: touch coordinates are UI-panel pixels (`tools/newgame_script.txt` works in every layout).
+
 ## Layout and file ownership
 
 Work packages are the ones of `re/arch/05_PORTING_MAP.md` §3. **One owner per directory/file; headers are contracts** (change them with a note at the top of the header and tell the owner).

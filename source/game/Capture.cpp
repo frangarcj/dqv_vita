@@ -31,19 +31,22 @@ int m_divY;
 const Color32 c_white(255, 255, 255, 255), c_alpha0(255, 255, 255, 0);
 
 int Rand(int n) { return n > 0 ? std::rand() % n : 0; }       // Utility.Rand(a) = Random.Next(a)
+// the camera that draws the capture plane (clip-space quads on layer 8): the MenuCamera, or in landscape the full-surface "BG" camera (the MenuCamera is only the panel)
+Camera* EffCam() { return Layout::Wide() ? Fade::FullCamera(1) : TouchPad::m_camera; }
+CameraClearFlags EffCamRestoreFlags() { return Layout::Wide() ? CameraClearFlags::Nothing : CameraClearFlags::Depth; }
 Camera* CaptureCamera() { return Field::m_camera ? Field::m_camera : MainLoop::m_camera; }
 // shared epilogue of the effects: restore the cameras, hide the capture plane
 void RestoreCameras() {
   l_mesh->Clear();
   l_self->renderer()->enabled = false;
   CaptureCamera()->enabled = true;
-  TouchPad::m_camera->clearFlags = CameraClearFlags::Depth;
+  EffCam()->clearFlags = EffCamRestoreFlags();
   l_self->gameObject->setActive(false);
 }
 void HideSceneCameras() {
   l_self->renderer()->enabled = true;
-  TouchPad::m_camera->backgroundColor = Color::black;
-  TouchPad::m_camera->clearFlags = CameraClearFlags::Color;
+  EffCam()->backgroundColor = Color::black;
+  EffCam()->clearFlags = CameraClearFlags::Color;
   CaptureCamera()->enabled = false;
 }
 }  // namespace
@@ -100,7 +103,7 @@ Coroutine Capture::StartCo() {
   m_divY = (int)(32.f * (1.f / Layout::Aspect(MainLoop::m_camera->aspect())));
   l_doFunc = DummyFunc();
   l_bCapture = false;
-  gameObject->layer = 8;
+  gameObject->layer = Layout::Wide() ? Fade::FullLayer(1) : 8;
   l_capTex = new RenderTexture(Screen::width, Screen::height, 16);
   l_blurTexs[0] = new RenderTexture(Screen::width >> 1, Screen::height >> 1, 16);
   l_blurTexs[1] = new RenderTexture(Screen::width >> 1, Screen::height >> 1, 16);
@@ -130,15 +133,15 @@ void Capture::Caputer() {
     l_bCapture = false;
   }
   if (l_bBlur) {
-    TouchPad::m_camera->targetTexture = l_blurTexs[l_blurTexNum];
-    TouchPad::m_camera->Render();
-    TouchPad::m_camera->targetTexture = nullptr;
+    EffCam()->targetTexture = l_blurTexs[l_blurTexNum];
+    EffCam()->Render();
+    EffCam()->targetTexture = nullptr;
     l_blurMat->mainTexture = l_blurTexs[l_blurTexNum];
     l_blurTexNum = (l_blurTexNum + 1) & 1;
     if (l_bBlurFirst) {
-      TouchPad::m_camera->targetTexture = l_blurTexs[l_blurTexNum];
-      TouchPad::m_camera->Render();
-      TouchPad::m_camera->targetTexture = nullptr;
+      EffCam()->targetTexture = l_blurTexs[l_blurTexNum];
+      EffCam()->Render();
+      EffCam()->targetTexture = nullptr;
       l_bBlurFirst = false;
     }
   }
