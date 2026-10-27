@@ -3,7 +3,7 @@ import os
 import UnityPy
 from . import blob as B
 
-UNITY_ROOT = "/Users/frangar/Fun/dqv/extract/unity"
+UNITY_ROOT = os.environ.get("DQV_UNITY_ROOT", "/Users/frangar/Fun/dqv/extract/unity")   # tools/make_data.py sets it to its work dir
 SCENE_FILES = ["mainData", "level0"]            # scenes exported as prefabs scene/<name>
 SHARED_FILES = ["sharedassets0.assets", "sharedassets1.assets"]
 TOPLEVEL = set(SCENE_FILES + SHARED_FILES)

@@ -89,7 +89,9 @@ void MenuPortSystem::internalUpdate() {
   NativeCall::UnityRenderEvent(1);          // "ALWAYS first (even when paused)" (01 §1): uploads the text canvas rasterised by native
   s_framesRendered++;
   if (s_memLogPort >= 0) { char t[40]; snprintf(t, sizeof(t), "after close of port %d", s_memLogPort); LogUiMem(t); s_memLogPort = -1; }
+#ifdef DQV_DEV_TOOLS
   UiSelfTest::Tick(Time::frameCount);
+#endif
   if ((Global::Flag & 0x30000) != 0) {
     s_pushState = pressRay ? 4 : 0;
     return;

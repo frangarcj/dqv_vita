@@ -22,7 +22,10 @@ from dqvconv.material import convert_material, convert_shader, parse_shader
 from dqvconv.misc import convert_text, convert_font, convert_anim
 from dqvconv.prefab import Builder
 
-G = {}   # fork-shared globals: reg, opts
+G = {}   # per-worker globals: reg, opts (fork: inherited; spawn (Windows): set by _init_worker)
+
+def _init_worker(reg, opts):
+    G["reg"], G["opts"] = reg, opts
 
 # --------------------------------------------------------------------------- stage 1/2
 def enum_file(name):
@@ -221,8 +224,8 @@ def dir_size(p):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default="/Users/frangar/Fun/dqv/extract/pack")
-    ap.add_argument("--shaders-out", default="/Users/frangar/Fun/dqv/extract/pack_shaders")
+    ap.add_argument("--out", default=os.path.join(os.environ.get("DQV_UNITY_ROOT", "/Users/frangar/Fun/dqv/extract/unity"), "..", "pack"))
+    ap.add_argument("--shaders-out", default=os.path.join(os.environ.get("DQV_UNITY_ROOT", "/Users/frangar/Fun/dqv/extract/unity"), "..", "pack_shaders"))
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--rgb24", choices=["rgb565", "rgba8888"], default="rgb565",
                     help="output format for Unity RGB24 textures (default rgb565)")
@@ -246,7 +249,7 @@ def main():
     reg = U.Registry()
     reg.files = set(names)
     classes = {}
-    ctx_ = mp.get_context("fork")
+    ctx_ = mp.get_context("fork" if hasattr(os, "fork") else "spawn")
     with ctx_.Pool(a.jobs) as pool:
         for name, objs, ext, err in pool.imap(enum_file, names, chunksize=64):
             if err:
@@ -292,7 +295,7 @@ def main():
     done = 0
     stat_src = collections.Counter(); stat_n = collections.Counter(); infos = collections.defaultdict(collections.Counter)
     t1 = time.time()
-    with ctx_.Pool(a.jobs) as pool:
+    with ctx_.Pool(a.jobs, initializer=_init_worker, initargs=(reg, opts)) as pool:
         for out, ms, fl in pool.imap_unordered(convert_file, sorted(work, key=lambda n: -(os.path.getsize(U.file_path(n)))), chunksize=8):
             for (gid, kind, name, aux, blob, src, dig, info) in out:
                 results[gid] = (kind, name, aux, blob, src, dig, info)

@@ -36,20 +36,26 @@ int dqv_game_run() {
   l_success("Engine::Init: logical surface %dx%d at (%d,%d)", DQV_LOGICAL_W, DQV_LOGICAL_H, DQV_VIEW_X0, DQV_VIEW_Y0);
   Resources::Init(PACK_PATH);
   vita_platform::Init();
+#ifdef DQV_DEV_TOOLS
   Engine::RunSelfTestsIfRequested();                 // WP1 debug aid: ux0:data/dqv/enginetest.on -> engine self tests (results in the log)
+#endif
   vita_input::Init();
   PacketRecorder::Init();
   PacketReplay::Init();
   LoadCfg();
 
   Engine::SetLevelBuilder(Levels::Build);
+#ifdef DQV_DEV_TOOLS      // test scenes / scripted UI: compiled in only with -DDQV_DEV_TOOLS=ON (default for Debug builds, OFF for Release)
   if (CharaTest::Requested()) CharaTest::Create();   // WP5a dev aid: ux0:data/dqv/charatest<slot>.on -> billboard sprite test scene
   else if (BattleTest::Requested()) { BattleTest::Create(); DemoOverlay::Create(); Levels::Build("mainData"); }   // dev aid: ux0:data/dqv/battletest<slot>.on -> force a battle through the native debug hooks
   else if (FieldTest::Requested()) { FieldTest::Create(); DemoOverlay::Create(); Levels::Build("mainData"); }   // WP5c dev aid: ux0:data/dqv/fieldtest<slot>.on -> world-map viewer on top of the normal boot
   else if (FxTest::Requested()) FxTest::Create();         // WP6 dev aid: ux0:data/dqv/fxtest<slot>.on -> screen effect test scene
   else if (FldTest::Requested()) FldTest::Create();       // WP5b dev aid: ux0:data/dqv/fldtest<slot>.on -> field-map viewer instead of the title
-  else { DemoOverlay::Create();
-  Levels::Build("mainData"); }                       // scene 0: Main Camera + Boot
+  else Levels::Build("mainData");                     // scene 0: Main Camera + Boot
+
+#else
+  Levels::Build("mainData");                         // scene 0: Main Camera + Boot
+#endif
 
   unsigned frame = 0;
   while (!Application::quitRequested) {
