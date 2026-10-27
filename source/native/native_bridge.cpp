@@ -21,6 +21,9 @@ void (*FreeFileMemory)(void*);
 void (*ParticleSystemInit)(float*, int*, float*, float*, uint8_t*);
 void (*ParticleSystemResetNativePacket)(float*, int*, float*, float*, uint8_t*);
 int (*IsLoadNativeCode)();
+void (*DebugSetMapName)(const char*);
+void (*DebugSetValue)(int, unsigned, unsigned);
+void (*DebugGetValue)(int, unsigned*);
 void (*LoadFileList_JNI)(void*, void*, void*);
 
 int s_deviceInfo = DQV_DEVICE_INFO;
@@ -50,6 +53,10 @@ bool Bind() {
     ok &= bind(ParticleSystemResetNativePacket, "ParticleSystemResetNativePacket");
     ok &= bind(IsLoadNativeCode, "IsLoadNativeCode");
     ok &= bind(LoadFileList_JNI, "Java_com_cattlecall_unityandroidaccessor_OverrideUnityPlayerNativeActivity_LoadFileList");
+    // optional debug hooks (not counted in `ok`)
+    DebugSetMapName = reinterpret_cast<void (*)(const char*)>(loader_symbol("dq5core", "DebugSetMapName"));
+    DebugSetValue = reinterpret_cast<void (*)(int, unsigned, unsigned)>(loader_symbol("dq5core", "DebugSetValue"));
+    DebugGetValue = reinterpret_cast<void (*)(int, unsigned*)>(loader_symbol("dq5core", "DebugGetValue"));
     g_bound = ok;
     if (ok) l_success("libdq5core: all %d entry points bound", 14);
     return ok;

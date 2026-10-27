@@ -9,6 +9,7 @@
 #include "game/DemoOverlay.hpp"
 #include "game/FldTest.hpp"
 #include "game/FieldTest.hpp"
+#include "game/BattleTest.hpp"
 #include "game/CharaTest.hpp"
 #include "game/FxTest.hpp"
 #include "game/Levels.hpp"
@@ -43,6 +44,7 @@ int dqv_game_run() {
 
   Engine::SetLevelBuilder(Levels::Build);
   if (CharaTest::Requested()) CharaTest::Create();   // WP5a dev aid: ux0:data/dqv/charatest<slot>.on -> billboard sprite test scene
+  else if (BattleTest::Requested()) { BattleTest::Create(); DemoOverlay::Create(); Levels::Build("mainData"); }   // dev aid: ux0:data/dqv/battletest<slot>.on -> force a battle through the native debug hooks
   else if (FieldTest::Requested()) { FieldTest::Create(); DemoOverlay::Create(); Levels::Build("mainData"); }   // WP5c dev aid: ux0:data/dqv/fieldtest<slot>.on -> world-map viewer on top of the normal boot
   else if (FxTest::Requested()) FxTest::Create();         // WP6 dev aid: ux0:data/dqv/fxtest<slot>.on -> screen effect test scene
   else if (FldTest::Requested()) FldTest::Create();       // WP5b dev aid: ux0:data/dqv/fldtest<slot>.on -> field-map viewer instead of the title
