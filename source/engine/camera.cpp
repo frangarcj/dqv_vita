@@ -257,8 +257,10 @@ void RenderAllCameras() {
     if (post) {
       backend::BindTarget(nullptr);
       g_imageFilled = true;
+      { Rect pr = c->pixelRect(); backend::SetBlitRect((int)std::lround(pr.x), (int)std::lround(pr.y), (int)std::lround(pr.width), (int)std::lround(pr.height)); }
       for (Component* comp : c->gameObject->components) if (comp->enabled && !comp->destroyed && comp->HasRenderImage()) comp->OnRenderImage(g_imageSrc, nullptr);
       g_imageFilled = false;
+      backend::SetBlitRect(0, 0, 0, 0);
     }
   }
 }

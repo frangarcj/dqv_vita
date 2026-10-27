@@ -74,6 +74,7 @@ void EndFrameAndPresent();                              // blit logical surface 
 void CopyTargetTo(unsigned tex, int w, int h);
 // fullscreen pass helper: draws `tex` over the whole target through the shader `sd` (Graphics.Blit)
 void BlitFullscreen(unsigned srcTex, const ShaderDesc* sd, Color tint, float brightness);
+void SetBlitRect(int x, int y, int w, int h);          // restrict BlitFullscreen to a pixel rect of the target (the camera rect, split layout); w <= 0 = whole target
 
 // textures (Texture2D / RenderTexture glue)
 unsigned CreateTexture(int w, int h, int packFormat, const void* pixels);       // DQV_TF_* formats; pixels may be null

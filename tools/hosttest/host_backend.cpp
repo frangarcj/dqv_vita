@@ -2,6 +2,7 @@
 #include "engine/backend.hpp"
 #include <cstdio>
 namespace miniunity { namespace backend {
+void SetBlitRect(int, int, int, int) {}
 FrameStats& Stats() { static FrameStats s; return s; }
 static unsigned g_next = 1; static int g_live;
 bool Init(int, int, int, int, bool) { return true; }

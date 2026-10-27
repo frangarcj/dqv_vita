@@ -542,12 +542,15 @@ void CopyTargetTo(unsigned tex, int w, int h) {
   glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, std::min(w, g_tgtW), std::min(h, g_tgtH));
 }
 
+static int g_blitX, g_blitY, g_blitW = 0, g_blitH;
+void SetBlitRect(int x, int y, int w, int h) { g_blitX = x; g_blitY = y; g_blitW = w; g_blitH = h; }
 void BlitFullscreen(unsigned srcTex, const ShaderDesc* sd, Color tint, float brightness) {
   static const Vector3 pos[4] = { Vector3(-1, -1, 0), Vector3(1, -1, 0), Vector3(1, 1, 0), Vector3(-1, 1, 0) };
   static const Vector2 uv[4] = { Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1) };
   static const int idx[6] = { 0, 2, 1, 0, 3, 2 };
   glViewport(0, 0, g_tgtW, g_tgtH);
-  glEnable(GL_SCISSOR_TEST); glScissor(0, 0, g_tgtW, g_tgtH);
+  glEnable(GL_SCISSOR_TEST);
+  if (g_blitW > 0) glScissor(g_blitX, g_blitY, g_blitW, g_blitH); else glScissor(0, 0, g_tgtW, g_tgtH);     // full-target quad, clipped to the camera rect: the texel under each pixel is the one the camera rendered there
   glMatrixMode(GL_PROJECTION); glLoadIdentity(); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
   DrawCall dc{};
   dc.sd = sd; dc.texture = srcTex; dc.tint = tint; dc.brightness = brightness; dc.stScale = Vector2(1, 1);

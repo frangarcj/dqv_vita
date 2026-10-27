@@ -30,6 +30,9 @@ Coroutine l_doFunc;
 int m_divY;
 const Color32 c_white(255, 255, 255, 255), c_alpha0(255, 255, 255, 0);
 
+// Wide layouts: the effects work in clip space, where a rotation on a 16:9 surface shears the picture. The rotation is done in pixel proportions instead
+// (x scaled by the surface aspect, rotate, scale back); in portrait A == 1 reproduces the original clip-space maths exactly.
+float RotAspect() { return Layout::Wide() ? (float)Screen::width / (float)Screen::height : 1.f; }
 int Rand(int n) { return n > 0 ? std::rand() % n : 0; }       // Utility.Rand(a) = Random.Next(a)
 // the camera that draws the capture plane (clip-space quads on layer 8): the MenuCamera, or in landscape the full-surface "BG" camera (the MenuCamera is only the panel)
 Camera* EffCam() { return Layout::Wide() ? Fade::FullCamera(1) : TouchPad::m_camera; }
@@ -439,7 +442,11 @@ Coroutine Capture::Riremito() {
         case 3: trans.x = 0.f - trans.x; break;
       }
       int j2 = 0, b3 = l << 2;
-      while (j2 < 4) { vt[b3] = r * Vector3(vbs[j2].x, vbs[j2].y, 0.f) + trans; j2++; b3++; }
+      while (j2 < 4) {
+        float A = RotAspect(), rad = z * 0.017453292f, cr = std::cos(rad), sr = std::sin(rad), px = vbs[j2].x, py = vbs[j2].y;
+        vt[b3] = Vector3(px * cr - py * sr / A, px * A * sr + py * cr, 0.f) + trans;      // == r * (px, py, 0) when A == 1
+        j2++; b3++;
+      }
     }
     if (counter >= 30 && fade > 0.f) {
       fade -= 1.f / 30.f;
@@ -547,8 +554,9 @@ Coroutine Capture::Tabi(bool bReverse) {
         float s = Mathf::Sin(r), c = Mathf::Cos(r);
         if ((a2 < 0.f && fx2 > 0.f) || (a2 > 0.f && fx2 < 0.f)) a2 = fx2 * 0.0001f;
         if ((b < 0.f && fy2 > 0.f) || (b > 0.f && fy2 < 0.f)) b = fy2 * 0.0001f;
-        vt[i2].x = a2 * c - b * s;
-        vt[i2].y = a2 * s + b * c;
+        float A = RotAspect();
+        vt[i2].x = a2 * c - b * s / A;
+        vt[i2].y = a2 * A * s + b * c;
         fx2 += ax; x3++; i2++;
       }
       fy2 -= ay;
