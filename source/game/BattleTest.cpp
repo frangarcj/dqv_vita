@@ -16,7 +16,7 @@ using namespace miniunity;
 namespace {
 std::string g_map = "btlca1";           // short native name (unity_load_fld builds map/btl/<btlca>/stage/<btlca1>); a longer string smashes its 16-byte stack buffer
 struct Mon { int id, count; };
-std::vector<Mon> g_mons; std::vector<int> g_party; int g_delay = 60, g_repeat = 0;
+std::vector<Mon> g_mons; std::vector<int> g_party; int g_delay = 60, g_repeat = 0; bool g_forceParty = false;
 
 class BattleTestDriver : public Component {
 public:
@@ -33,6 +33,10 @@ public:
     std::string nm = "B-" + g_map;
     NativeCall::DebugSetMapName(nm.c_str());
     l_info("BattleTest: map name set");
+    if (!g_party.empty() && !g_forceParty) {       // measured: ANY DebugSetValue(12, id) from the title state (no game initialised) makes libdq5core fault (DABT FAR=0 in PartyStatus::add); use the default party or `warp chapter N`
+      l_warn("BattleTest: `party` ignored (%d ids): the party debug hook crashes before a game is loaded; add `forceparty` to the file to try anyway", (int)g_party.size());
+      g_party.clear();
+    }
     if (!g_party.empty()) {
       NativeCall::DebugSetValue(12, 0, 0);
       for (int id : g_party) NativeCall::DebugSetValue(12, (unsigned)id, 0);
@@ -57,6 +61,7 @@ bool Requested() {
     else if (sscanf(line, "mon %d %d", &x, &y) == 2) g_mons.push_back({x, y});
     else if (sscanf(line, "party %d", &x) == 1) g_party.push_back(x);
     else if (sscanf(line, "delay %d", &x) == 1) g_delay = x;
+    else if (!strncmp(line, "forceparty", 10)) g_forceParty = true;
     else if (sscanf(line, "repeat %d", &x) == 1) g_repeat = x;
   }
   fclose(f);
