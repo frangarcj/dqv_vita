@@ -1,5 +1,6 @@
 // game/PadFocus.cpp -- OWNER: WP3.  See PadFocus.hpp.
 #include "game/PadFocus.hpp"
+#include "game/UiCameras.hpp"
 #include <cmath>
 #include <string>
 #include <vector>
@@ -43,7 +44,7 @@ void ShowMarker(MenuParts* b) {
   bool on = b != nullptr;
   float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
   if (b) {
-    Camera* cam = TouchPad::m_camera;
+    Camera* cam = UiCameras::ForLayer(b->gameObject->layer);       // the camera that actually draws this button (dialogue camera in landscape)
     BoxCollider* bc = b->gameObject->GetComponent<BoxCollider>();
     if (bc && cam) {
       Vector3 c = bc->center, e(bc->size.x * 0.5f, 0.f, bc->size.z * 0.5f);

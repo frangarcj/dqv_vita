@@ -68,6 +68,12 @@ Install `dqvn.vpk` (from the [Releases](../../releases) page, or build it yourse
 | `battle_layout` | `large` (default), `panorama`, `panel`, `band` | landscape battles: whole-surface 3D view with the zoom auto-fitted to the monsters / fixed `battle_zoom` / no zoom / the original 4:3 band |
 | `battle_zoom` | `100`..`175` (default 150) | zoom of `battle_layout=panorama` |
 | `battle_speed` | `1` (default)..`4` | run the battle logic and animations N times faster (battles only) |
+| `dialogue` | `bottom` (default), `panel` | landscape: message window + Yes/No at the bottom-centre of the screen (flush with the bottom edge), or in the right panel like portrait |
+| `dialogue_scale` | `100`..`160` (default 100) | scale of the bottom-centre dialogue window (percent) |
+| `boot_centre` | `1` (default), `0` | landscape: title / start menus / save slots / name entry centred on the screen instead of in the right panel |
+| `world_shift` | `0` (default), `1` | `1` = the world slides left by half a panel while a panel menu is open (off by default: nothing moves for dialogues and menus) |
+| `battle_shift` | `1` (default), `0` | landscape battles: fixed slide of the 3D view to the left of the panel for the whole battle |
+| `battle_status_scale`, `battle_face_scale` | percent (150, 170) | size of the party status row / face icons in landscape battles (drawn centred over the world, not in the panel) |
 | `field_patch` | `1` (default), `0` | landscape: patch libdq5core so the world map draws a 59-column tile block (needed for the full 960 px width); `0` = limit the camera instead |
 
 ## Controls

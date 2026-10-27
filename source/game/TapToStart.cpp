@@ -1,5 +1,6 @@
 // game/TapToStart.cpp -- OWNER: WP4a.  C# source: re/cs_out/Assembly-CSharp/TapToStart.cs
 #include "game/TapToStart.hpp"
+#include "game/UiCameras.hpp"
 
 TapToStart* TapToStart::Create() { return (new GameObject())->AddComponent<TapToStart>()->Setup(); }
 
@@ -26,6 +27,7 @@ TapToStart* TapToStart::Setup() {
   m_copyright->m_maker->Apply(true);
   m_copyright->Build(4, 7, 0.f, 0.f, 25.000313f);
   m_copyright->renderer()->enabled = false;
+  if (UiCameras::BootPhase()) UiCameras::Retag(m_copyright->transform(), UiCameras::kBootLayer);     // landscape: the copyright line is a free-standing part, centre it with the rest of the start flow
   m_waitCopyright = 767;
   m_copyrightMaterial->color = Color(1.f, 1.f, 1.f, m_copyrightAlpha = 0.f);
   m_uol.Adds(gameObject, m_material, m_copyright, m_copyrightMaterial);

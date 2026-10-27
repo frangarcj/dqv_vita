@@ -64,6 +64,11 @@ void TouchPad::SetActivity(bool) { m_press = 0; m_toggle = 0; }
 void TouchPad::SetPosPadSize(int pos, int size) { l_padPos = pos; l_padSize = size; }
 void TouchPad::SetInputMode(int mode) { l_inputMode = mode; }
 int TouchPad::GetInputMode() { return l_inputMode; }
+bool TouchPad::GetPressRayFor(Camera* cam, Ray& ray) {
+  if (!cam || !m_pad.bIsPress()) return false;
+  ray = m_pad.GetRay(cam);
+  return true;
+}
 bool TouchPad::GetPressRay(Ray& ray) {
   if (m_pad.bIsPress()) { ray = m_pressRay; return true; }
   return false;

@@ -30,7 +30,7 @@ private:
   Transform* m_root = nullptr;
   MenuParts *m_nobu = nullptr, *m_upframe = nullptr;
   TextMesh* m_text = nullptr;
-  Camera* m_cam = nullptr;
+  Camera* m_cam = nullptr; Camera* m_uiCam = nullptr; bool m_boot = false;     // landscape start flow: centred panel camera (UiCameras)
   float m_invScale = 0, m_tail = 0, m_scrU = 0, m_scrD = 0, m_areaM = 0;
   bool m_bPress = false, m_pushed = false;
   float m_nobuS = 0;

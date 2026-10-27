@@ -5,6 +5,7 @@
 #include "game/Boot.hpp"
 #include "game/BattleUpCursor.hpp"
 #include "game/HoppingNumber.hpp"
+#include "game/BattleStatusLayout.hpp"
 #include <algorithm>
 #include "game/NativeManager.hpp"
 #include "game/TouchPad.hpp"
@@ -84,6 +85,7 @@ MenuPortItem* MenuPortItemTable::Make_BattleUpStatus(short port, short type) {
 	cursor->AddIcon(0, 0.f, 0.f, 0.f, 2, true, 0.5f);
 	cursor->Build(4, 4, 0.f, 0.f, 0.f, menuParts->transform());
 	menuPortItem->AddParts(cursor);
+	if (BattleStatusLayout::Enabled()) BattleStatusLayout::Attach(menuParts->transform(), 4);    // landscape: larger status row on its own full-surface camera
 	menuPortItem->SetTableForCode(5, [=](short code) mutable
 	{
 		if (code < 0)

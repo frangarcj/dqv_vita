@@ -4,6 +4,7 @@
 #include "game/Chara.hpp"
 #include "game/MainLoop.hpp"
 #include "game/Layout.hpp"
+#include "game/UiCameras.hpp"
 #include <cmath>
 #include "game/MeshChara.hpp"
 #include "game/NativeManager.hpp"
@@ -142,7 +143,9 @@ static void FitBattleZoom() {
 
 // once per frame (MenuPortSystem::internalUpdate): eases the landscape world shift, re-projects the MainCamera and moves the DSSA ortho camera
 void SceneCamera::LayoutUpdate() {
+  Layout::SetWorldShiftMode(NativeManager::InBattleStage() && Cfg::GetInt("battle_shift", 1) != 0 ? 2 : Cfg::GetInt("world_shift", 0) != 0 ? 1 : 0);   // field: the world never moves for dialogues/menus (world_shift=1 = slide while a menu is open); battles: fixed slide
   Layout::Update();
+  UiCameras::Update();
   if (l_wideBattle && Layout::GetBattleLayout() == Layout::BattleLayout::Large) FitBattleZoom();
   float sh = Layout::ShiftNdc();
   if (sh != l_shiftApplied) l_bCalcProjection = true;

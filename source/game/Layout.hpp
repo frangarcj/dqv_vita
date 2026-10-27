@@ -40,6 +40,8 @@ BattleLayout GetBattleLayout();
 int BattleZoomPercent();
 // Landscape (full-surface world) only: while a menu window covers the panel the world is slid to the left so the party stays in the visible part.
 // 0 = centred, 1 = fully shifted (eased by Update, one call per frame).  ShiftNdc() = the NDC x offset to apply to world projections (<= 0).
+void SetWorldShiftMode(int mode);                // 0 = the world never slides (default in the field: dialogues and menus do not move it); 1 = slides while a panel menu is open (cfg world_shift=1); 2 = fixed slide for the whole battle (cfg battle_shift, default 1), applied/removed instantly
+float DialogueShiftNdc();                        // eased 0..-0.425: where the dialogue windows slide to while a panel menu is open
 void NotePanel(const void* who, bool visible);   // MenuPortItem / MenuMessage report when their parts are shown/hidden/closed; panel is "open" while any is visible
 void Update();
 float ShiftNdc();

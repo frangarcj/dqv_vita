@@ -60,6 +60,8 @@ MenuMessage::MenuMessage(short port) : MenuPort(port) {
   l_info("MenuMessage: canvas texture gl=%u fmt=%d %dx%d sent to native on port %d", m_tex->GetNativeTextureID(), (int)m_tex->format, m_tex->width, m_tex->height, (int)port);
 }
 
+float MenuMessage::s_bottomZ = -300.f;
+
 void MenuMessage::SetCanvasMesh(short no) {
   if (m_nowType != no) {
     float num = canvas_data[no].dify;
@@ -69,6 +71,11 @@ void MenuMessage::SetCanvasMesh(short no) {
     m_frame->Change(canvas_data[no].frame);
     SetCanvasMesh(canvas_data[no].indent, canvas_data[no].cursor, canvas_data[no].canvasYDif, 1.f / canvas_data[no].scale);
     m_window->transform()->Translate(0.f, 10.f, 0.f - num);
+    {   // landscape dialogue camera (UiCameras): remember the nominal bottom edge of the frame so the window can sit flush with the bottom of the surface;
+        // a Yes/No box hangs below the window (type 3 reserves its height), so keep that room
+        Bounds fb = OwnMesh(m_window->gameObject->GetComponent<MeshFilter>())->bounds;
+        s_bottomZ = m_window->transform()->position().z + fb.min().z - (canvas_data[no].bCheckYN ? CANVAS_YN_HEIGHT : 0.f);
+    }
     Fade::SetFadePriority(1, (no == 0) ? 1 : 0);
   }
 }
@@ -104,7 +111,6 @@ void MenuMessage::SetCanvasMesh(int indent, Vector2 cursor, float canvasYDif, fl
 void MenuMessage::Close() { Debug::LogError("Don't Close."); }
 
 void MenuMessage::SetVisible(bool bShow) {
-  Layout::NotePanel(this, bShow);
   m_window->renderer()->enabled = bShow;
   m_canvas->renderer()->enabled = bShow;
   if (!bShow) {

@@ -1,5 +1,6 @@
 // game/InputName.cpp -- OWNER: WP4b.  Port of InputName.cs (see InputName.hpp).
 #include "game/Layout.hpp"
+#include "game/UiCameras.hpp"
 #include "game/InputName.hpp"
 #include "game/PadFocus.hpp"
 #include "game/Sound.hpp"
@@ -185,7 +186,7 @@ void InputName::Update() {
     m_status = 9;
   } else if (m_bPress != pad.bIsPress()) {
     if ((m_bPress = pad.bIsPress())) {
-      Ray ray = pad.GetRay(TouchPad::m_camera);
+      Ray ray = pad.GetRay(m_uiCam ? m_uiCam : TouchPad::m_camera);
       bool flag = false;
       for (MenuParts* item : m_etc) {
         if (item && item->m_isHit(ray)) {
@@ -214,7 +215,7 @@ void InputName::Update() {
     if (m_state == 0 && m_nobu->m_isHit(ray2)) { m_nobuS = ray2.origin.z - m_nobu->transform()->position().z; m_state = 10; }
     switch (m_state) {
       case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8:
-        ray2 = pad.GetRay(TouchPad::m_camera);
+        ray2 = pad.GetRay(m_uiCam ? m_uiCam : TouchPad::m_camera);
         m_hit->SetPush(m_pushed = m_hit->m_isHit(ray2));
         break;
       case 11: m_hit->SetPush(m_pushed = m_hit->m_isHit(ray2)); break;
@@ -324,6 +325,7 @@ void InputName::SetLanguage(int lng, int resultMax) {
   m_uol->Add(m_root->gameObject);
   m_uol->Add(gameObject);
   SetMode(0);
+  if (m_boot) UiCameras::RetagFrom(transform(), 8, UiCameras::kBootLayer);     // landscape start flow: layer-8 parts follow the centred camera
 }
 
 void InputName::SetVisible(bool bShow) {
@@ -349,6 +351,7 @@ void InputName::SetMode(int mode) {
       else { m_chars[i]->m_list[0]->m_intChanger(0); m_chars[i]->m_list[1]->m_stringChanger(ToUtf8(std::u16string(1, m_mojis[num2 + i]))); }
     }
   }
+  if (m_boot) UiCameras::RetagFrom(transform(), 8, UiCameras::kBootLayer);     // landscape start flow: layer-8 parts follow the centred camera
 }
 
 void InputName::Setup(UnityOBJList& uol) {
@@ -366,7 +369,9 @@ void InputName::Setup(UnityOBJList& uol) {
   transform()->Rotate(90.f, 0.f, 0.f);
   m_cam = gameObject->AddComponent<Camera>();
   m_cam->orthographic = true;
-  m_cam->rect = Layout::UiRect();
+  m_boot = UiCameras::BootPhase();
+  m_cam->rect = m_boot ? UiCameras::BootRect() : Layout::UiRect();
+  m_uiCam = m_boot ? UiCameras::Boot() : TouchPad::m_camera;
   float num5 = (m_cam->orthographicSize = 225.f * (1.f / aspect));
   m_cam->cullingMask = 1024;
   m_cam->depth = 2.f;
@@ -415,4 +420,5 @@ void InputName::Setup(UnityOBJList& uol) {
       m_parts[1]->m_list[0]->m_intChanger(code);
     }
   });
+  if (m_boot) UiCameras::RetagFrom(transform(), 8, UiCameras::kBootLayer);     // landscape start flow: layer-8 parts (back/OK buttons...) follow the centred camera
 }

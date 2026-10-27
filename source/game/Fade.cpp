@@ -104,10 +104,10 @@ void Fade::Awake() {
       GameObject* g = new GameObject(i ? "FadeCameraBG" : "FadeCameraFront");
       Camera* c = l_fullCam[i] = g->AddComponent<Camera>();
       c->orthographic = true; c->orthographicSize = 1.f; c->nearClipPlane = -100.f; c->farClipPlane = 100.f;
-      c->clearFlags = CameraClearFlags::Nothing; c->depth = i ? 0.9f : 5.f; c->cullingMask = 1 << (15 - i); c->rect = Rect(0.f, 0.f, 1.f, 1.f);
+      c->clearFlags = CameraClearFlags::Nothing; c->depth = i ? 0.9f : 5.f; c->cullingMask = 1 << (18 + i); c->rect = Rect(0.f, 0.f, 1.f, 1.f);
       Object::DontDestroyOnLoad(g);
       l_fade[i]->m_obj->transform->SetParent(g->transform, false);
-      l_fade[i]->m_obj->layer = 15 - i;
+      l_fade[i]->m_obj->layer = 18 + i;
     }
   }
 }

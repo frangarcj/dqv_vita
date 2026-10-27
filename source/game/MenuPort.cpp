@@ -1,5 +1,7 @@
 // game/MenuPort.cpp -- OWNER: WP4a.  C# source: re/cs_out/Assembly-CSharp/MenuPort.cs
 #include "game/MenuPort.hpp"
+#include "game/MenuPortItem.hpp"
+#include "game/UiCameras.hpp"
 #include "game/MenuMessage.hpp"
 #include "game/MenuPortItemTable.hpp"
 #include "game/MenuPortSystem.hpp"
@@ -61,6 +63,8 @@ std::string MenuPort::Param::Dump() const {
 // ---- MenuPort ----
 MenuPort* MenuPort::CreateMenuPort(short port, short catego, short type) {
   MenuPort* result = nullptr;
+  bool boot = UiCameras::BootEnabled() && catego == 1 && UiCameras::IsBootScreen(type);       // landscape start flow: centred panel (UiCameras.hpp)
+  UiCameras::s_creatingBoot = boot;
   switch (catego) {
     case 1: result = MenuPortItemTable::CreateMenuPortItem(port, type); break;
     case 2: result = new MenuMessage(port); break;
@@ -68,6 +72,19 @@ MenuPort* MenuPort::CreateMenuPort(short port, short catego, short type) {
     case 4: result = dqv_CreateNetConnection(port); break;
     case 5: result = dqv_CreateSlimeTouchPort(port, type); break;
     default: Debug::LogError("Error. Not Find Unity method. catego:%d", (int)catego); break;
+  }
+  UiCameras::s_creatingBoot = false;
+  if (result) {
+    int layer = 8;
+    if (boot) { layer = UiCameras::kBootLayer; result->m_bootCounted = true; UiCameras::s_bootPorts++; }
+    else if (catego == 1 && type == 1 && UiCameras::BootPhase()) layer = UiCameras::kBootLayer;                 // Yes/No inside the start flow (SaveOverwrite...)
+    else if (UiCameras::DialogueEnabled() && (catego == 2 || (catego == 1 && type == 1))) layer = UiCameras::kDialogueLayer;   // message window / Yes/No: bottom-centre
+    if (layer != 8) {
+      UiCameras::Boot(); UiCameras::Dialogue();
+      result->m_uiLayer = layer;
+      if (catego == 2) UiCameras::Retag(MenuMessage::m_window->transform(), layer);
+      else if (MenuPortItem* it = dynamic_cast<MenuPortItem*>(result)) for (MenuParts* parts : it->m_partsList) UiCameras::RetagFrom(parts->transform(), 8, layer);
+    }
   }
   return result;
 }

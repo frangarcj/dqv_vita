@@ -16,6 +16,7 @@
 #include "pack/dqv_pack.h"
 #include "platform/cfg.hpp"
 #include "game/Layout.hpp"
+#include "game/UiCameras.hpp"
 #include "utils/logger.h"
 
 using namespace miniunity;
@@ -74,6 +75,8 @@ static unsigned ParseButtons(const std::string& s) {      // "cross,circle"
 }
 static void Add(int f, ActType t, unsigned mask = 0, float x = 0, float y = 0, int a = 0, int b = 0, const char* text = "") { g_script.push_back({f, t, mask, x, y, a, b, text}); }
 
+static float ScriptPanelX0() { return UiCameras::BootPhase() ? (Layout::SurfaceW() - Layout::UiW()) * 0.5f : Layout::UiPixelX0(); }
+
 static void LoadScript() {
   char path[256];
   snprintf(path, sizeof(path), "%sinput_script%s.txt", DATA_PATH, DQVN_SLOT_STR);
@@ -99,10 +102,10 @@ static void LoadScript() {
         unsigned m = ParseButtons(w[2]); int n = w.size() > 3 ? atoi(w[3].c_str()) : 2;
         Add(fr, A_BTN_ON, m); Add(fr + std::max(n, 1), A_BTN_OFF, m);
       } else if (cmd == "touch" && w.size() >= 4) {
-        float x = (float)atof(w[2].c_str()) + Layout::UiPixelX0(), y = (float)atof(w[3].c_str()); int n = w.size() > 4 ? atoi(w[4].c_str()) : 3;
+        float x = (float)atof(w[2].c_str()), y = (float)atof(w[3].c_str()); int n = w.size() > 4 ? atoi(w[4].c_str()) : 3;
         Add(fr, A_TOUCH, 0, x, y); Add(fr + std::max(n, 1), A_TOUCH_UP);
       } else if (cmd == "drag" && w.size() >= 6) {
-        float ox = Layout::UiPixelX0(); float x0 = (float)atof(w[2].c_str()) + ox, y0 = (float)atof(w[3].c_str()), x1 = (float)atof(w[4].c_str()) + ox, y1 = (float)atof(w[5].c_str());
+        float x0 = (float)atof(w[2].c_str()), y0 = (float)atof(w[3].c_str()), x1 = (float)atof(w[4].c_str()), y1 = (float)atof(w[5].c_str());
         int n = w.size() > 6 ? atoi(w[6].c_str()) : 10; n = std::max(n, 2);
         for (int i = 0; i < n; i++) Add(fr + i, A_TOUCH, 0, x0 + (x1 - x0) * i / (n - 1), y0 + (y1 - y0) * i / (n - 1));
         Add(fr + n, A_TOUCH_UP);
@@ -138,7 +141,7 @@ static void RunScript(int frame) {
     switch (a.type) {
       case A_BTN_ON: g_sButtons |= a.mask; break;
       case A_BTN_OFF: g_sButtons &= ~a.mask; break;
-      case A_TOUCH: g_sTouchDown = true; g_sX = a.x; g_sY = a.y; break;
+      case A_TOUCH: g_sTouchDown = true; g_sX = a.x + ScriptPanelX0(); g_sY = a.y; break;   // script x = UI-panel pixels; the panel is centred during the start flow, else at the right
       case A_TOUCH_UP: g_sTouchDown = false; break;
       case A_STICK: g_sLx = a.a & 0xFF; g_sLy = (a.a >> 8) & 0xFF; g_sRx = a.b & 0xFF; g_sRy = (a.b >> 8) & 0xFF; break;
       case A_LOG: l_info("SCRIPT f%d: %s", frame, a.text.c_str()); break;

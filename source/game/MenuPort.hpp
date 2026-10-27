@@ -32,6 +32,8 @@ public:
 
   static int s_frameCounter;
   short m_port;
+  int m_uiLayer = 8;                          // 8 = MenuCamera (panel); landscape: UiCameras::kDialogueLayer (message, Yes/No) / kBootLayer (start flow, centred panel)
+  bool m_bootCounted = false;                 // counted in UiCameras::s_bootPorts
 
   explicit MenuPort(short port) : m_port(port) {}
   virtual ~MenuPort() {}

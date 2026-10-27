@@ -42,6 +42,7 @@ public:
 
   static void SetPadBlink(bool on);
   static void SetActivity(bool enable);
+  static bool GetPressRayFor(Camera* cam, Ray& ray);   // same finger, seen through another UI camera (landscape dialogue windows)
   static bool GetPressRay(Ray& ray);                 // true while a finger is down (ray of this frame)
   static bool GetToggleRay(Ray& ray);                // true on the frame the finger went down
   static bool IsTouchPress() { return m_pad.bIsPress(); }
