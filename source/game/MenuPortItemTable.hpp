@@ -25,36 +25,64 @@ public:
   static short s_yesNoPort;
   static MenuPortItem* CreateMenuPortItem(short port, short type);
 
+
+  // ---- nested helper classes of the C# table (ported as encountered) ----
+  class StatusIconChanger : public MenuParts::IBase {
+  public:
+    StatusIconChanger(Material* target, MenuParts::IBasePtr sinidoku, MenuParts::IBasePtr noroi);
+  };
+  struct NAME_BUTTON_PARAM { short num; float start; float diffy; };
+  static const NAME_BUTTON_PARAM name_button_param[5];
+  class ItemNumCTRL : public MenuParts::IBase {
+  public:
+    ItemNumCTRL(IntChanger num2, IntChanger num1);
+  private:
+    IntChanger m_num2, m_num1;
+    void Changer(int value);
+  };
+  class ICityMap : public MenuParts::IBase {
+  public:
+    Transform* m_self = nullptr;
+    ICityMap(MenuPortItem* item, MenuParts* posf, Transform* root);
+  };
+  class IBetText : public MenuParts::IBase {
+  public:
+    explicit IBetText(TextMesh* textMesh);
+  };
+
   // shared helpers
   static MenuParts* Sub_BackButton(MenuPortItem* item, bool bExternalToggle = false);
   static void Sub_RootMenuButton(MenuPortItem* item, short id, short buttonId, int icon, Transform* parent, float x, float y, float z, bool bFix = false);
   static void Sub_StartMenuButtonLong(MenuPortItem* item, Transform* parent, short bid, float yPos);
   static float CalcStartButtonYpos(short no) { return 272.5f - 57.5f * (float)no; }
 
+  static MenuParts* Sub_CharaButton(MenuPortItem* item, short no, Transform* parent, int indent, float x, float y, float z);
+  static Renderer* Sub_NameButton(MenuPortItem* item, short no, Transform* parent, int start, int diffy, bool bSubText);
+  static void Sub_ItemButton(MenuPortItem* item, short no, Transform* parent);
   // the screens, in makeFuncList order of first appearance
   static MenuPortItem* Make_Debug(short port, short type);
   static MenuPortItem* Make_YesNo(short port, short type);
   static MenuPortItem* Make_Money(short port, short type);
   static MenuPortItem* Make_RootMenu(short port, short type);
-  static MenuPortItem* Make_LeftCharaList(short port, short type);   // [unported]
-  static MenuPortItem* Make_TargetCharaList(short port, short type);   // [unported]
+  static MenuPortItem* Make_LeftCharaList(short port, short type);
+  static MenuPortItem* Make_TargetCharaList(short port, short type);
   static MenuPortItem* Make_Pageing(short port, short type);
-  static MenuPortItem* Make_MagicInfo(short port, short type);   // [unported]
-  static MenuPortItem* Make_NameButton(short port, short type);   // [unported]
-  static MenuPortItem* Make_ItemList(short port, short type);   // [unported]
-  static MenuPortItem* Make_ItemInfo(short port, short type);   // [unported]
-  static MenuPortItem* Make_BCInfo(short port, short type);   // [unported]
+  static MenuPortItem* Make_MagicInfo(short port, short type);
+  static MenuPortItem* Make_NameButton(short port, short type);
+  static MenuPortItem* Make_ItemList(short port, short type);
+  static MenuPortItem* Make_ItemInfo(short port, short type);
+  static MenuPortItem* Make_BCInfo(short port, short type);
   static MenuPortItem* Make_Chapter(short port, short type);
-  static MenuPortItem* Make_Status(short port, short type);   // [unported]
-  static MenuPortItem* Make_OperationItemList(short port, short type);   // [unported]
-  static MenuPortItem* Make_Senreki(short port, short type);   // [unported]
-  static MenuPortItem* Make_MemberShift(short port, short type);   // [unported]
-  static MenuPortItem* Make_MemberShiftButton(short port, short type);   // [unported]
-  static MenuPortItem* Make_MapButton(short port, short type);   // [unported]
+  static MenuPortItem* Make_Status(short port, short type);
+  static MenuPortItem* Make_OperationItemList(short port, short type);
+  static MenuPortItem* Make_Senreki(short port, short type);
+  static MenuPortItem* Make_MemberShift(short port, short type);
+  static MenuPortItem* Make_MemberShiftButton(short port, short type);
+  static MenuPortItem* Make_MapButton(short port, short type);
   static MenuPortItem* Make_ShopMap(short port, short type);   // [unported]
   static MenuPortItem* Make_CityMap(short port, short type);   // [unported]
   static MenuPortItem* Make_WorldLargeMap(short port, short type);   // [unported]
-  static MenuPortItem* Make_Config(short port, short type);   // [unported]
+  static MenuPortItem* Make_Config(short port, short type);
   static MenuPortItem* Make_MonsterEncyclopedia(short port, short type);   // [unported]
   static MenuPortItem* Make_BattleUpStatus(short port, short type);   // [unported]
   static MenuPortItem* Make_BattleRoot(short port, short type);   // [unported]
@@ -91,7 +119,7 @@ public:
   static MenuPortItem* Make_BankDraw(short port, short type);   // [unported]
   static MenuPortItem* Make_ChurchRoot(short port, short type);   // [unported]
   static MenuPortItem* Make_ChurchWork(short port, short type);   // [unported]
-  static MenuPortItem* Make_MessageStatus(short port, short type);   // [unported]
+  static MenuPortItem* Make_MessageStatus(short port, short type);
   static MenuPortItem* Make_MuseumMemo(short port, short type);   // [unported]
   static MenuPortItem* Make_MuseumInfo(short port, short type);   // [unported]
   static MenuPortItem* Make_FightStadiumAbort(short port, short type);   // [unported]
