@@ -3,6 +3,7 @@
 // The operand consumption of every cmd_* is complete (it follows the C# exactly); the effects are calls into the WP5/WP6 classes,
 // which are header-first stubs at this stage.
 #pragma once
+#include <string>
 #include <cstdint>
 #include <list>
 #include <vector>
@@ -22,6 +23,7 @@ public:
   static void Update();                     // uses TouchPad.m_press/m_toggle
   static void Update(int padPress, int padToggle);
   static MeshChara* GetMeshChara(int index) { return m_dssa[index]; }
+  static bool InBattleStage() { return m_camera_mode == 1; }          // landscape/battle_speed helpers (game/GameLoop.cpp, SceneCamera.cpp)
   static void ReleaseStage();
   static int GetIntEx() { return m_output[m_output_offset++]; }
   static float GetFloatEx() { return m_output_float[m_float_offset++]; }
@@ -30,6 +32,7 @@ public:
   // ---- statistics for the packet dumper (per frame) ----
   struct FrameStats { int frame = 0; int nCmds = 0; int cmdCount[NUM_CMDS] = {}; int nInts = 0, nFloats = 0; int flagOut = 0; bool desync = false; };
   static const FrameStats& LastFrame() { return s_stats; }
+  static std::string s_sceneName;           // last map / field loaded (perf log: GameLoop prints avg frame time per scene)
   static const char* OpName(int op);        // packet opcode names (02 §C), for the logs
 
 private:

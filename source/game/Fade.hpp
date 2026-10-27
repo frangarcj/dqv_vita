@@ -21,7 +21,7 @@ public:
   void Update() override;
   static void SetFadePriority(int layer, int priority);
   // landscape (Layout::Wide): full-surface cameras for everything that must cover the whole surface although the MenuCamera is only the panel.
-  //   [0] "front": depth 5, layer 15 (menu fade);  [1] "BG": depth 0.9 (behind the UI, above the DSSA camera), layer 14 (BG fade, battle clear plane, Capture effects)
+  //   [0] "front": depth 5, layer 18 (menu fade);  [1] "BG": depth 0.9 (behind the UI, above the DSSA camera), layer 19 (BG fade, battle clear plane, Capture effects)
   static Camera* FullCamera(int i);
-  static int FullLayer(int i) { return 15 - i; }
+  static int FullLayer(int i) { return 18 + i; }
 };

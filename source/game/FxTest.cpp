@@ -1,3 +1,4 @@
+#ifdef DQV_DEV_TOOLS
 #include "game/FxTest.hpp"
 
 #include <cstdio>
@@ -13,6 +14,7 @@
 #include "game/SlimeTouch.hpp"
 #include "game/Fade.hpp"
 #include "game/Global.hpp"
+#include "game/Layout.hpp"
 #include "game/MainLoop.hpp"
 #include "game/Sepia.hpp"
 #include "game/Spotlight.hpp"
@@ -117,6 +119,7 @@ void Create() {
   cam->orthographic = true; cam->orthographicSize = Screen::height * 0.5f; cam->nearClipPlane = 0.3f; cam->farClipPlane = 1000.f;
   cam->clearFlags = CameraClearFlags::Color; cam->backgroundColor = Color(0.2f, 0.2f, 0.25f, 1.f); cam->depth = 0.f; cam->cullingMask = ~(1 << 8);
   mg->transform->localPosition = Vector3(0, 0, -10.f);
+  if (Layout::IsLandscape()) cam->rect = Layout::WorldRect();     // landscape: full surface; split: the world area left of the panel
   Object::DontDestroyOnLoad(mg);
   MainLoop::m_camera = cam;
 
@@ -125,6 +128,7 @@ void Create() {
   ucam->orthographic = true; ucam->orthographicSize = Screen::height * 0.5f; ucam->nearClipPlane = 0.3f; ucam->farClipPlane = 1000.f;
   ucam->clearFlags = CameraClearFlags::Depth; ucam->depth = 5.f; ucam->cullingMask = 1 << 8;
   ug->transform->localPosition = Vector3(0, 0, -10.f);
+  if (Layout::IsLandscape()) ucam->rect = Layout::UiRect();        // the 408x544 UI panel
   Object::DontDestroyOnLoad(ug);
   TouchPad::m_camera = ucam;
 
@@ -137,6 +141,10 @@ void Create() {
   }
   chk->SetPixels32(px.data(), (int)px.size()); chk->Apply();
   float W = (float)Screen::width, H = (float)Screen::height;
+  if (Layout::IsLandscape()) {                           // stand-in for a menu window: a translucent panel on the MenuCamera layer
+    GameObject* pq = FxQuad("panel", 8, 0, 0, 408.f, 544.f, "Custom/Picture", nullptr, Color(0.9f, 0.6f, 0.1f, 0.6f));
+    (void)pq;
+  }
   FxQuad("chk", 0, 0, 0, W, H, "Custom/Picture", chk, Color::white);
   FxQuad("grad", 0, -W * 0.2f, H * 0.2f, W * 0.4f, W * 0.4f, "Custom/DssaNormal", nullptr, Color::white, true);
   FxQuad("logo", 0, 0, -H * 0.25f, W * 0.8f, W * 0.8f * 0.33f, "Custom/Picture", Resources::Load<Texture>("boot/sqex"), Color::white);
@@ -148,3 +156,5 @@ void Create() {
   (new GameObject("FxDriver"))->AddComponent<FxDriver>();
 }
 }  // namespace FxTest
+
+#endif  // DQV_DEV_TOOLS

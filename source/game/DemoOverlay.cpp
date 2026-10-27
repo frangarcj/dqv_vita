@@ -1,3 +1,4 @@
+#ifdef DQV_DEV_TOOLS
 #include "game/DemoOverlay.hpp"
 #include "game/Layout.hpp"
 #include "config.h"
@@ -203,3 +204,5 @@ void Create() {
 }
 
 }  // namespace DemoOverlay
+
+#endif  // DQV_DEV_TOOLS

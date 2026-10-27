@@ -76,9 +76,19 @@ class Mesh : public Object { public:
   // GPU hook for WP2: contents changed since the last upload when `revision` differs from what the backend recorded. Code that fills `vertices`/`uv`/... directly
   // may call SetDirty(); SetTriangles/Clear/RecalculateBounds bump it themselves. `dynamic` = MarkDynamic() was called (update-every-frame meshes).
   uint32_t revision = 1; bool dynamic = false; void SetDirty() { revision++; }
+  // WP2 render caches (engine/camera.cpp + engine/backend_vitagl.cpp): u16 index arrays per submesh (valid while `revision` is unchanged) and, for immutable pack meshes,
+  // GL buffer objects (interleaved pos/uv/colour + one index buffer per submesh). Copies start without buffers; the destructor releases them through g_meshGpuFree.
+  struct GpuCache {
+    uint32_t idxRev = 0; std::vector<std::vector<uint16_t>> idx16; std::vector<int> idxMax;
+    unsigned vbo = 0; std::vector<unsigned> ibo;   /* ibo[k] per submesh, ibo[subMeshCount] = tinted colour buffer */ Color tintKey; int tintStable = 0; int vboVerts = 0, vboStride = 0; bool vboUv = false, vboCol = false; int vboFail = 0;
+    GpuCache() {} GpuCache(const GpuCache& o) : idxRev(o.idxRev), idx16(o.idx16), idxMax(o.idxMax) {}
+    GpuCache& operator=(const GpuCache& o) { idxRev = o.idxRev; idx16 = o.idx16; idxMax = o.idxMax; return *this; } };
+  mutable GpuCache gpu;
+  ~Mesh();
   uint32_t packId = 0;                                                            // source gid (0 = runtime mesh)
   Object* instanceOwner = nullptr;                                                // MeshFilter whose `.mesh` getter created this per-filter instance
   int vertexCount() const { return (int)vertices.size(); } };
+extern void (*g_meshGpuFree)(unsigned vbo, const std::vector<unsigned>& ibo);   // set by the backend
 class Font : public Object { public:   // static bitmap fonts (Unity "Font" with m_CharacterRects): SE-GARRIR (EN, 218 glyphs, 256x256 A8), GMaruGoPro-M(JA 9911), FOTK-YDHopeL(KO), FZHTK_TL(TC), FZHTK_SL(SC)
   struct CharInfo { int index; Rect uv; Rect vert; float width; bool flipped; };   // verbatim from CharacterRects
   std::vector<CharInfo> chars; Material* material = nullptr; Texture2D* texture = nullptr; float lineSpacing = 0, ascent = 0, fontSize = 0, pixelScale = 0.1f;
@@ -118,6 +128,9 @@ struct Resources {
     else if constexpr (std::is_same_v<T, GameObject>) return dynamic_cast<T*>(Load(path, ResKind::Prefab));
     else if constexpr (std::is_same_v<T, Transform>) { GameObject* g = dynamic_cast<GameObject*>(Load(path, ResKind::Prefab)); return g ? g->transform : nullptr; }
     else return dynamic_cast<T*>(Load(path, ResKind::Any)); }
+  // WP2: bounded texture residency. If the GL copies of pack textures exceed `maxBytes`, evicts the least recently used ones that were not drawn in the last `minAgeFrames`
+  // frames (they re-upload on demand). Returns the number evicted. Called from the frame loop every 60 frames (DQV_TEX_BUDGET_MB).
+  static int EnforceTextureBudget(size_t maxBytes, uint32_t minAgeFrames = 2);
   static Object* LoadByGid(uint32_t gid);                      // pack object by id (builtin-bit ids map to engine defaults)
   // UnloadAsset: deletes the asset now and clears every reference to it (materials' textures, renderers' meshes/materials). Shaders are never deleted.
   static void UnloadAsset(Object*);

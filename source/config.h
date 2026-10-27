@@ -44,7 +44,15 @@
 
 /* newlib heap (ATTRIBUTE2=12 in the SFO). Multiple of 16 MiB (Vita3K aligns blocks to the lowest set bit). */
 #ifndef DQV_HEAP_MB
-#define DQV_HEAP_MB 128
+#define DQV_HEAP_MB 96     /* measured peak: ~8 MB title, ~6 MB field tests (docs: see README "Memory budget"); 96 keeps >10x headroom for battle/menus */
+#endif
+/* GL texture residency cap (Resources::EnforceTextureBudget, LRU of textures not drawn in the last 2 frames). */
+#ifndef DQV_TEX_BUDGET_MB
+#define DQV_TEX_BUDGET_MB 48
+#endif
+/* RAM left outside vitaGL's pool (thread stacks, audio, libdq5core mallocs outside the newlib heap): vitaGL takes all remaining USER_RW minus this. */
+#ifndef DQV_VGL_RAM_RESERVE_MB
+#define DQV_VGL_RAM_RESERVE_MB 24
 #endif
 
 /* Game thread: runs boot + the whole frame loop (GL context owner, libdq5core caller). */

@@ -49,8 +49,17 @@ struct DrawCall {
   Vector2 stScale, stOffset;           // _MainTex_ST
   const Vector3* positions; const Vector2* uvs; const Color32* colors; int vertexCount;
   const int* indices; int indexCount;  // triangles
+  const uint16_t* indices16 = nullptr; int maxIndex = -1;   // optional pre-converted u16 indices (cached per mesh revision by the renderer); maxIndex = highest index
+  const Mesh* mesh = nullptr; int sub = 0;                  // source mesh/submesh when the draw comes from a MeshFilter (enables the GL buffer-object path for immutable pack meshes)
   Matrix4x4 model;                     // object -> world
 };
+
+// Per-frame render counters (reset by platform/perf.cpp when DQVN_MEMSTATS is on; cheap increments otherwise).
+struct FrameStats { int draws = 0, texBinds = 0, progSwitches = 0, indices = 0, camPasses = 0, renderables = 0, blits = 0, clientArrayBytes = 0, cpuColorMul = 0, idxConvert = 0, vboDraws = 0, tintCached = 0;
+  int shDraws[64] = {}, shVerts[64] = {}, shMul[64] = {};   // per ShaderDesc index (draws, vertices sent through client arrays, CPU colour multiplies)
+  int vboWhy[8] = {};   // why a mesh draw did not use a buffer object: 0 no mesh, 1 not a pack mesh, 2 instance, 3 dynamic, 4 ST, 5 build failed, 6 tint+colours, 7 other
+};
+FrameStats& Stats();
 
 bool Init(int viewW, int viewH, int viewX0, int viewY0, bool rotated90);
 void Shutdown();
@@ -65,6 +74,7 @@ void EndFrameAndPresent();                              // blit logical surface 
 void CopyTargetTo(unsigned tex, int w, int h);
 // fullscreen pass helper: draws `tex` over the whole target through the shader `sd` (Graphics.Blit)
 void BlitFullscreen(unsigned srcTex, const ShaderDesc* sd, Color tint, float brightness);
+void SetBlitRect(int x, int y, int w, int h);          // restrict BlitFullscreen to a pixel rect of the target (the camera rect, split layout); w <= 0 = whole target
 
 // textures (Texture2D / RenderTexture glue)
 unsigned CreateTexture(int w, int h, int packFormat, const void* pixels);       // DQV_TF_* formats; pixels may be null

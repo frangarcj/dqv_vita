@@ -9,6 +9,6 @@ SRC="$HERE/source/engine/math.cpp $HERE/source/engine/object.cpp $HERE/source/en
  $HERE/source/engine/selftest.cpp $HERE/source/engine/renderer.cpp $HERE/source/engine/shaders.cpp $HERE/source/engine/assets_gl.cpp $HERE/source/engine/textmesh.cpp $HERE/source/game/FldObject.cpp $HERE/source/game/FbxObject.cpp $HERE/tools/hosttest/host_backend.cpp $HERE/tools/hosttest/host_main.cpp"
 clang -c -g -O1 -fsanitize=address,undefined -I"$HERE/source" "$HERE/source/pack/dqv_pack.c" -o "$OUT/dqv_pack.o"
 clang++ -std=c++20 -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -DDEBUG_SOLOADER -Wall -Wno-unused-function -Wno-psabi \
-  -I"$HERE/source" -I"$HERE/include" -I"$HERE/tools/hosttest/shim" $SRC "$OUT/dqv_pack.o" -o "$OUT/selftest" 2>&1 | grep -E "error|warning: (unused|comparison)|undefined" -A3 | head -80
+  -DDQV_DEV_TOOLS -I"$HERE/source" -I"$HERE/include" -I"$HERE/tools/hosttest/shim" $SRC "$OUT/dqv_pack.o" -o "$OUT/selftest" 2>&1 | grep -E "error|warning: (unused|comparison)|undefined" -A3 | head -80
 [ -x "$OUT/selftest" ] || { echo "build failed"; exit 1; }
 "$OUT/selftest" "$@"

@@ -47,6 +47,7 @@ class Component : public Object { public: GameObject* gameObject=nullptr; Transf
   Renderer* renderer() const; Camera* camera() const; Collider* collider() const; Animation* animation() const;  // legacy shortcuts used by the C# (`.renderer`, `.camera` ...)
   virtual void Awake(){} virtual void Start(){} virtual void Update(){} virtual void LateUpdate(){} virtual void OnDestroy(){}
   virtual void OnRenderImage(Texture* /*src*/, Texture* /*dst*/){}
+  virtual int RenderKind() const { return 0; }             // WP2: 1 MeshFilter, 2 Renderer (incl. Mesh/SkinnedMeshRenderer), 3 TextMesh, 4 Camera: lets the render loop classify components without dynamic_cast (slow on the Vita CPU)
   virtual bool HasRenderImage() const { return false; }     // WP2: true on components that override OnRenderImage (the camera then renders into the screen-sized source texture first)
   virtual void OnApplicationPause(bool){} virtual void OnApplicationQuit(){}
   // C# `IEnumerator Start()`: override StartCo() (and HasCoStart() -> true); the engine runs it like Unity does (first MoveNext where Start would run)

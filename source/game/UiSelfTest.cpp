@@ -1,3 +1,4 @@
+#ifdef DQV_DEV_TOOLS
 // game/UiSelfTest.cpp -- OWNER: WP4a (dev aid). See UiSelfTest.hpp.
 #include "game/UiSelfTest.hpp"
 #include <cstdio>
@@ -126,3 +127,5 @@ void Tick(int frame) {
 }
 
 }  // namespace UiSelfTest
+
+#endif  // DQV_DEV_TOOLS

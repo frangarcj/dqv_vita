@@ -14,6 +14,7 @@ public:
   static constexpr int CANVAS_PIXEL_SIZE = 512, CANVAS_SIZE = 262144, SHAKE_DIST = 6;
   static CANVAS_DATA canvas_data[4];
   static MenuParts* m_window;
+  static float s_bottomZ;                 // world z of the lowest edge of the window incl. the Yes/No reserve (UiCameras bottom alignment)
   static int s_shakeTable[8][2];
 
   explicit MenuMessage(short port);

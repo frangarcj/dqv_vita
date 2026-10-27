@@ -8,6 +8,7 @@
 #include "engine/backend.hpp"
 #include "engine/engine_internal.hpp"
 #include "pack/dqv_pack.h"
+#include "platform/perf.hpp"
 #include "utils/logger.h"
 
 #include <algorithm>
@@ -578,11 +579,27 @@ void ResourcesSweep() {
     else continue;
     delete o;
   }
+  perf::LogMemory("sweep");
   l_info("Resources.UnloadUnusedAssets: freed %d prefab trees, %d materials, %d meshes, %d clips, %d text assets; evicted %d textures", nPrefab, nMat, nMesh, nClip, nText, nTex);
 }
 }  // namespace engine
 
 void Resources::UnloadUnusedAssets() { engine::ResourcesSweep(); }
+
+int Resources::EnforceTextureBudget(size_t maxBytes, uint32_t minAgeFrames) {
+  std::vector<Texture2D*> res; size_t total = 0;
+  engine::ForEachLive([&](Object* o) { if (auto* t = dynamic_cast<Texture2D*>(o)) if (t->packId && t->glId) { res.push_back(t); total += t->ResidentBytes(); } });
+  if (total <= maxBytes) return 0;
+  std::sort(res.begin(), res.end(), [](Texture2D* a, Texture2D* b) { return a->lastUse < b->lastUse; });
+  uint32_t now = (uint32_t)Time::frameCount; int n = 0;
+  for (Texture2D* t : res) {
+    if (total <= maxBytes) break;
+    if (now - t->lastUse < minAgeFrames) break;                  // sorted by age: everything after is newer
+    total -= t->ResidentBytes(); t->Evict(); n++;
+  }
+  if (n) l_info("texture budget: evicted %d textures, %.1f MB resident (budget %.1f MB)", n, total / 1048576.0, maxBytes / 1048576.0);
+  return n;
+}
 
 Resources::Stats Resources::GetStats() {
   Stats s;

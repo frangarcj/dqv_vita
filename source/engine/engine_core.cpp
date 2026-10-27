@@ -54,7 +54,8 @@ void BeginFrame() {
 // Runs f on every component of g that may be updated. Components can be destroyed (DestroyImmediate) or added while f runs: g_delVersion tells us to re-validate.
 // Unity semantics: components of objects already marked with Destroy() (pending until the end of the frame) still receive Update/LateUpdate.
 template <class F> static void ForEachUpdatable(F f) {
-  std::vector<GameObject*> snapshot = engine::g_gameObjects;         // Update() may create/destroy objects
+  static std::vector<GameObject*> snapshot;                          // scratch (no per-frame allocation); ForEachUpdatable is never re-entered
+  snapshot = engine::g_gameObjects;                                   // Update() may create/destroy objects
   for (GameObject* g : snapshot) {
     if (!engine::IsLive(g) || !g->activeInHierarchy()) continue;
     for (size_t i = 0; i < g->components.size();) {

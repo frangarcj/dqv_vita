@@ -27,12 +27,23 @@ static GLuint g_boundFbo;                // 0 = default
 static int g_tgtW, g_tgtH;               // size of the bound render target
 static Matrix4x4 g_view, g_proj;         // of the camera being rendered (the CG programs take mvp as 4 row uniforms)
 static bool g_inited;
-static GLuint s_white = 0;               // 1x1 white texture: stands in for Unity's default white sampler where the op needs a texture
+static FrameStats g_stats;
+FrameStats& Stats() { return g_stats; }
+// GL state cache. libdq5core's UnityRenderEvent (TextCanvasTransfer) touches texture bindings/errors between frames, so the cache is dropped at the start of every
+// frame and camera pass (InvalidateGlState) and by every helper here that binds a texture for its own purposes.
+static GLuint s_boundTex = ~0u;
+static int s_envOp = -1;                                  // texture-env op currently programmed (OP_MUL == GL_MODULATE)
+static PassDesc s_lastPs; static bool s_psValid = false;
+static GLuint s_arrayBuf = 0;
+static GLuint s_white = 0;
+static void InvalidateGlState() { s_boundTex = ~0u; s_envOp = -1; s_psValid = false; }
+static inline void BindTex(GLuint t) { if (t != s_boundTex) { glBindTexture(GL_TEXTURE_2D, t); s_boundTex = t; g_stats.texBinds++; } }
+               // 1x1 white texture: stands in for Unity's default white sampler where the op needs a texture
 
 static GLuint MakeTexture(int w, int h, int fmt, const void* px) {
   GLuint id = 0;
   glGenTextures(1, &id);
-  glBindTexture(GL_TEXTURE_2D, id);
+  glBindTexture(GL_TEXTURE_2D, id); s_boundTex = ~0u;
   GLenum ifmt = GL_RGBA, f = GL_RGBA, type = GL_UNSIGNED_BYTE;
   switch (fmt) {
     case DQV_TF_A8:       ifmt = f = GL_ALPHA; break;
@@ -50,6 +61,7 @@ static GLuint MakeTexture(int w, int h, int fmt, const void* px) {
 }
 
 static bool LoadCg(int i);
+static void FreeMeshBuffers(unsigned vbo, const std::vector<unsigned>& ibo);
 
 bool Init(int viewW, int viewH, int viewX0, int viewY0, bool rotated90) {
   if (g_inited) return true;
@@ -58,7 +70,7 @@ bool Init(int viewW, int viewH, int viewX0, int viewY0, bool rotated90) {
   // FFP only for now: no libshacccg needed. (CG/GXP programs for the remaining shaders: see 04_SHADERS §4.)
   vglSetupGarbageCollector(0x40, 0);
   // NB: vglInit*() returns GL_TRUE only when the requested resolution had to be reduced (not a success flag).
-  if (vglInitExtended(0, DQV_DISPLAY_W, DQV_DISPLAY_H, 6 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE))
+  if (vglInitExtended(0, DQV_DISPLAY_W, DQV_DISPLAY_H, DQV_VGL_RAM_RESERVE_MB * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE))
     l_warn("vglInitExtended: display resolution fallback");
   eglSwapInterval(EGL_NO_DISPLAY, 2);          // 60 Hz panel -> 30 Hz: one GameUpdate per rendered frame (01 §1.3)
 
@@ -88,6 +100,7 @@ bool Init(int viewW, int viewH, int viewX0, int viewY0, bool rotated90) {
   for (int i = 0; i < 4; i++) { glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT); vglSwapBuffers(GL_FALSE); }
   { const uint8_t w4[4] = {255,255,255,255}; s_white = MakeTexture(1, 1, DQV_TF_RGBA8888, w4); }
   g_inited = true;
+  g_meshGpuFree = FreeMeshBuffers;
   for (int i = 0; i < 3; i++) LoadCg(i);                // compile or load the CG programs now (a first-use compile mid-frame would hitch)
   return true;
 }
@@ -101,6 +114,7 @@ void BindTarget(RenderTexture* rt) {
 }
 
 void BeginFrame() {
+  InvalidateGlState();
   BindTarget(nullptr);
   glDisable(GL_SCISSOR_TEST);
   glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -148,6 +162,7 @@ void BeginCamera(int x, int y, int w, int h, bool clearColor, bool clearDepth, C
   glMatrixMode(GL_PROJECTION); glLoadMatrixf(proj.m);
   glMatrixMode(GL_MODELVIEW);  glLoadMatrixf(view.m);
   glFrontFace(GL_CW);          // Unity front-face definition (03 §2.3); most game shaders are Cull Off anyway
+  InvalidateGlState();
 }
 
 static std::vector<uint16_t> s_idx;
@@ -166,6 +181,8 @@ static void SetCombine(GLint rgbFn, GLint rs0, GLint ro0, GLint rs1, GLint ro1, 
 
 // Fixed-function realisation of the fragment op (04_SHADERS §1) for a textured draw.
 static void SetupTexEnv(int op) {
+  if (op == s_envOp) return;
+  s_envOp = op;
   switch (op) {
     case OP_A8:       // (C.rgb, C.a * tex.a)  -- independent of the texture format
       SetCombine(GL_REPLACE, GL_PRIMARY_COLOR, GL_SRC_COLOR, GL_PRIMARY_COLOR, GL_SRC_COLOR,
@@ -219,28 +236,33 @@ static bool LoadCg(int i) {
   CgProg& c = g_cg[i];
   if (c.tried) return c.prog != 0;
   c.tried = true;
+  // blob search order: the VPK (app0:cg, shipped, read-only) -> the data dir cache (ux0:data/dqv/cg, written after a runtime compile) -> compile from the embedded source
   char path[160]; snprintf(path, sizeof(path), DATA_PATH "cg/%s.bin", kCgName[i]);
+  char appPath[96]; snprintf(appPath, sizeof(appPath), "app0:cg/%s.bin", kCgName[i]);
   GLuint p = 0;
-  if (FILE* f = fopen(path, "rb")) {
+  for (const char* src : { (const char*)appPath, (const char*)path }) {
+    if (p) break;
+    FILE* f = fopen(src, "rb");
+    if (!f) { _log_print(LT_INFO, "CG program %s: %s not found", kCgName[i], src); continue; }
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     std::vector<uint8_t> blob(n > 0 ? n : 0);
     if (n > 0 && fread(blob.data(), 1, n, f) == (size_t)n) {
       p = glCreateProgram();
       glProgramBinary(p, 0, blob.data(), (GLsizei)n);
-      if (!LinkedOk(p)) { glDeleteProgram(p); p = 0; }
+      if (!LinkedOk(p)) { _log_print(LT_INFO, "CG program %s: blob %s rejected (link failed)", kCgName[i], src); glDeleteProgram(p); p = 0; }
     }
     fclose(f);
-    if (p) l_info("CG program %s: loaded from %s", kCgName[i], path);
+    if (p) _log_print(LT_INFO, "CG program %s: loaded from %s", kCgName[i], src);
   }
   if (!p) {
     p = CompileCg(i);
     if (!p) { l_warn("CG program %s: compile failed (libshacccg missing?) -> fixed-function fallback", kCgName[i]); return false; }
-    l_info("CG program %s: compiled from source", kCgName[i]);
+    _log_print(LT_INFO, "CG program %s: compiled from source", kCgName[i]);
     std::vector<uint8_t> blob(128 * 1024);
     GLsizei len = 0; GLenum fmt = 0;
     glGetProgramBinary(p, (GLsizei)blob.size(), &len, &fmt, blob.data());
     sceIoMkdir(DATA_PATH "cg", 0777);
-    if (len > 0) if (FILE* f = fopen(path, "wb")) { fwrite(blob.data(), 1, (size_t)len, f); fclose(f); l_info("CG program %s: cached %d bytes in %s", kCgName[i], (int)len, path); }
+    if (len > 0) if (FILE* f = fopen(path, "wb")) { fwrite(blob.data(), 1, (size_t)len, f); fclose(f); _log_print(LT_INFO, "CG program %s: cached %d bytes in %s", kCgName[i], (int)len, path); }
   }
   c.prog = p;
   static const char* mvpn[4] = { "mvp0", "mvp1", "mvp2", "mvp3" };
@@ -268,7 +290,8 @@ static bool DrawCg(const DrawCall& dc, const PassDesc& ps, const ShaderDesc& s, 
   if (c.uAtest >= 0) glUniform1f(c.uAtest, ps.atest != AT_NONE ? 1.f : 0.f);
 
   glEnable(GL_TEXTURE_2D);
-  glBindTexture(GL_TEXTURE_2D, dc.texture ? dc.texture : s_white);
+  BindTex(dc.texture ? dc.texture : s_white);
+  g_stats.progSwitches++;
   glDisableClientState(GL_VERTEX_ARRAY); glDisableClientState(GL_TEXTURE_COORD_ARRAY); glDisableClientState(GL_COLOR_ARRAY);
   const Color32* col = s.useVertexColor ? dc.colors : nullptr;
   if (!col) { if ((int)s_white32.size() < dc.vertexCount) s_white32.assign(dc.vertexCount, Color32(255, 255, 255, 255)); col = s_white32.data(); }
@@ -290,12 +313,51 @@ static bool DrawCg(const DrawCall& dc, const PassDesc& ps, const ShaderDesc& s, 
 
 static inline uint8_t Mul8(uint8_t a, float t) { float v = a * t + 0.5f; return v >= 255.f ? 255 : v <= 0.f ? 0 : (uint8_t)v; }
 
-void Draw(const DrawCall& dc) {
-  const ShaderDesc& s = *dc.sd;
-  const PassDesc& ps = s.pass[dc.pass < s.npass ? dc.pass : 0];
-  if (dc.vertexCount <= 0 || dc.indexCount <= 0) return;
+// ---- GL buffer objects for immutable pack meshes (FLD maps, fbx models): uploaded once, drawn without per-frame copies of the vertex arrays into vitaGL's pool.
+static size_t g_vboBytes = 0;
+static constexpr size_t kVboBudget = 24u * 1024 * 1024;       // vitaGL pool bytes spent on static buffers; beyond that meshes keep using client arrays
+static void FreeMeshBuffers(unsigned vbo, const std::vector<unsigned>& ibo) {
+  if (vbo) { GLuint b = vbo; glDeleteBuffers(1, &b); }
+  for (unsigned i : ibo) if (i) { GLuint b = i; glDeleteBuffers(1, &b); }
+}
+static bool EnsureMeshBuffers(const Mesh* m) {
+  Mesh::GpuCache& g = m->gpu;
+  if (g.vbo) return true;
+  if (g.vboFail) return false;
+  size_t n = m->vertices.size();
+  bool uv = m->uv.size() == n, col = m->colors32.size() == n;
+  int stride = 12 + (uv ? 8 : 0) + (col ? 4 : 0);
+  size_t idxBytes = 0; for (auto& t : m->subTriangles) idxBytes += t.size() * 2;
+  if (n < 16 || n > 65535 || !m->colors.empty() || g_vboBytes + n * stride + idxBytes > kVboBudget) { g.vboFail = 1; return false; }
+  std::vector<uint8_t> buf(n * stride);
+  for (size_t i = 0; i < n; i++) {
+    uint8_t* p = &buf[i * stride];
+    memcpy(p, &m->vertices[i], 12); p += 12;
+    if (uv) { memcpy(p, &m->uv[i], 8); p += 8; }
+    if (col) memcpy(p, &m->colors32[i], 4);
+  }
+  GLuint vbo = 0; glGenBuffers(1, &vbo);
+  glBindBuffer(GL_ARRAY_BUFFER, vbo);
+  glBufferData(GL_ARRAY_BUFFER, (GLsizei)buf.size(), buf.data(), GL_STATIC_DRAW);
+  glBindBuffer(GL_ARRAY_BUFFER, 0);
+  g.vbo = vbo; g.vboVerts = (int)n; g.vboStride = stride; g.vboUv = uv; g.vboCol = col;
+  g.ibo.assign(m->subTriangles.size() + 1, 0);            // + the tinted-colour buffer slot
+  for (size_t k = 0; k < m->subTriangles.size(); k++) {
+    if (k >= g.idx16.size() || g.idx16[k].empty()) continue;
+    GLuint ib = 0; glGenBuffers(1, &ib);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizei)(g.idx16[k].size() * 2), g.idx16[k].data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    g.ibo[k] = ib;
+  }
+  g_vboBytes += buf.size() + idxBytes;
+  s_arrayBuf = 0;
+  return true;
+}
 
-  // ---- fixed state from the pass
+static void ApplyPassState(const PassDesc& ps) {
+  if (s_psValid && memcmp(&s_lastPs, &ps, sizeof(PassDesc)) == 0) return;
+  s_lastPs = ps; s_psValid = true;
   if (ps.cull) { glEnable(GL_CULL_FACE); glCullFace(GL_BACK); } else glDisable(GL_CULL_FACE);
   glDepthMask(ps.zwrite ? GL_TRUE : GL_FALSE);
   glEnable(GL_DEPTH_TEST);
@@ -304,10 +366,21 @@ void Draw(const DrawCall& dc) {
   if (ps.atest == AT_GREATER0)    { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.0f); }
   else if (ps.atest == AT_EQUAL1) { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_EQUAL, 1.0f); }
   else glDisable(GL_ALPHA_TEST);
-  if (ps.colorMask != 15) glColorMask((ps.colorMask & 1) != 0, (ps.colorMask & 2) != 0, (ps.colorMask & 4) != 0, (ps.colorMask & 8) != 0);
+  glColorMask((ps.colorMask & 1) != 0, (ps.colorMask & 2) != 0, (ps.colorMask & 4) != 0, (ps.colorMask & 8) != 0);
+}
+
+void Draw(const DrawCall& dc) {
+  const ShaderDesc& s = *dc.sd;
+  const PassDesc& ps = s.pass[dc.pass < s.npass ? dc.pass : 0];
+  if (dc.vertexCount <= 0 || dc.indexCount <= 0) return;
+  g_stats.draws++; g_stats.indices += dc.indexCount;
+  int shi = ShaderId(dc.sd); if (shi < 0 || shi > 63) shi = 63;
+  g_stats.shDraws[shi]++;
+
+  ApplyPassState(ps);
 
   if (ps.op == OP_GRAY || ps.op == OP_SEPIA_SCR || ps.op == OP_SEPIA_FLD) {
-    if (DrawCg(dc, ps, s, ps.op == OP_GRAY ? 0 : ps.op == OP_SEPIA_SCR ? 1 : 2)) { if (ps.colorMask != 15) glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); return; }
+    if (DrawCg(dc, ps, s, ps.op == OP_GRAY ? 0 : ps.op == OP_SEPIA_SCR ? 1 : 2)) return;
   }
   // ---- matrices (model; view/projection were loaded by BeginCamera). Clip-space shaders ignore all of them.
   glMatrixMode(GL_MODELVIEW);
@@ -323,54 +396,112 @@ void Draw(const DrawCall& dc) {
   bool textured = ps.op != OP_FLAT && dc.uvs && (dc.texture || ps.op == OP_INV_A || ps.op == OP_POST_A || ps.op == OP_INVERT || ps.op == OP_RGB_A1);
   if (textured) {
     glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, dc.texture ? dc.texture : s_white);     // never trust the previously bound texture (dq5core's glBindTexture)
+    BindTex(dc.texture ? dc.texture : s_white);
     SetupTexEnv(ps.op);
   } else {
     glDisable(GL_TEXTURE_2D);
   }
 
-  // ---- arrays
-  glEnableClientState(GL_VERTEX_ARRAY);
-  glVertexPointer(3, GL_FLOAT, sizeof(Vector3), dc.positions);
-  if (textured) {
-    const Vector2* uv = dc.uvs;
-    float sx = s.st ? dc.stScale.x : 1.f, sy = s.st ? dc.stScale.y : 1.f, ox = s.st == 2 ? dc.stOffset.x : 0.f, oy = s.st == 2 ? dc.stOffset.y : 0.f;
-    if (sx != 1.f || sy != 1.f || ox != 0.f || oy != 0.f) {
-      s_uv.resize(dc.vertexCount);
-      for (int i = 0; i < dc.vertexCount; i++) s_uv[i] = Vector2(dc.uvs[i].x * sx + ox, dc.uvs[i].y * sy + oy);
-      uv = s_uv.data();
-    }
-    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-    glTexCoordPointer(2, GL_FLOAT, sizeof(Vector2), uv);
-  } else {
-    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-  }
-  // C = vertexColor * _Color (the parts the shader has); white where the mesh has no colours (Unity default attribute)
   Color tint = s.useTint && ps.op != OP_INVERT ? dc.tint : Color::white;
   bool tinted = tint.r != 1.f || tint.g != 1.f || tint.b != 1.f || tint.a != 1.f;
-  if (s.useVertexColor && dc.colors) {
-    const Color32* col = dc.colors;
-    if (tinted) {
-      s_col.resize(dc.vertexCount);
-      for (int i = 0; i < dc.vertexCount; i++)
-        s_col[i] = Color32(Mul8(dc.colors[i].r, tint.r), Mul8(dc.colors[i].g, tint.g), Mul8(dc.colors[i].b, tint.b), Mul8(dc.colors[i].a, tint.a));
-      col = s_col.data();
+  float sx = s.st ? dc.stScale.x : 1.f, sy = s.st ? dc.stScale.y : 1.f, ox = s.st == 2 ? dc.stOffset.x : 0.f, oy = s.st == 2 ? dc.stOffset.y : 0.f;
+  bool stId = sx == 1.f && sy == 1.f && ox == 0.f && oy == 0.f;
+
+  // ---- buffer-object path: immutable pack mesh, no CPU work needed per draw
+  const Mesh* mesh = dc.mesh;
+  int why = !mesh ? 0 : mesh->packId == 0 ? 1 : mesh->instanceOwner ? 2 : mesh->dynamic ? 3 : !stId ? 4 : 7;
+  bool vbo = why == 7 && dc.indices16 && dc.maxIndex >= 0 && dc.maxIndex < dc.vertexCount && EnsureMeshBuffers(mesh);
+  if (why == 7 && !vbo) why = 5;
+  if (vbo) {
+    const Mesh::GpuCache& g = mesh->gpu;
+    bool useCol = s.useVertexColor && g.vboCol;
+    if (useCol && tinted) {
+      // tinted vertex colours (FLD map colour rate, fades): a tinted copy of the colour array is cached per mesh while the tint stays unchanged for 3+ draws; animated tints use client arrays
+      Mesh::GpuCache& gm = mesh->gpu;
+      if (!(gm.tintKey.r == tint.r && gm.tintKey.g == tint.g && gm.tintKey.b == tint.b && gm.tintKey.a == tint.a)) {
+        gm.tintKey = tint; gm.tintStable = 0;
+        if (gm.ibo.back()) { GLuint b = gm.ibo.back(); glDeleteBuffers(1, &b); gm.ibo.back() = 0; }
+      } else if (gm.tintStable < 1000) gm.tintStable++;
+      if (gm.tintStable >= 3 && !gm.ibo.back()) {
+        std::vector<Color32> tc(mesh->colors32.size());
+        for (size_t i = 0; i < tc.size(); i++) tc[i] = Color32(Mul8(mesh->colors32[i].r, tint.r), Mul8(mesh->colors32[i].g, tint.g), Mul8(mesh->colors32[i].b, tint.b), Mul8(mesh->colors32[i].a, tint.a));
+        GLuint cb = 0; glGenBuffers(1, &cb); glBindBuffer(GL_ARRAY_BUFFER, cb);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizei)(tc.size() * 4), tc.data(), GL_STATIC_DRAW); glBindBuffer(GL_ARRAY_BUFFER, 0);
+        gm.ibo.back() = cb;
+      }
+      if (!gm.ibo.back()) { why = 6; vbo = false; }
     }
-    glEnableClientState(GL_COLOR_ARRAY);
-    glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Color32), col);
+    if (vbo && ((textured && !g.vboUv) || dc.sub >= (int)g.ibo.size() - 1 || !g.ibo[dc.sub] || g.vboVerts != dc.vertexCount)) vbo = false;
+  }
+  if (!vbo) g_stats.vboWhy[why]++;
+  if (vbo) {
+    const Mesh::GpuCache& g = mesh->gpu;
+    bool useCol = s.useVertexColor && g.vboCol;
+    glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ibo[dc.sub]);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glVertexPointer(3, GL_FLOAT, g.vboStride, (const void*)0);
+    if (textured) { glEnableClientState(GL_TEXTURE_COORD_ARRAY); glTexCoordPointer(2, GL_FLOAT, g.vboStride, (const void*)12); } else glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    if (useCol && tinted) {
+      glBindBuffer(GL_ARRAY_BUFFER, g.ibo.back());
+      glEnableClientState(GL_COLOR_ARRAY); glColorPointer(4, GL_UNSIGNED_BYTE, 4, (const void*)0);
+      glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
+      g_stats.tintCached++;
+    }
+    else if (useCol) { glEnableClientState(GL_COLOR_ARRAY); glColorPointer(4, GL_UNSIGNED_BYTE, g.vboStride, (const void*)(12 + (g.vboUv ? 8 : 0))); }
+    else { glDisableClientState(GL_COLOR_ARRAY); glColor4f(tint.r, tint.g, tint.b, tint.a); }
+    glDrawElements(GL_TRIANGLES, dc.indexCount, GL_UNSIGNED_SHORT, (const void*)0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    g_stats.vboDraws++;
   } else {
-    glDisableClientState(GL_COLOR_ARRAY);
-    glColor4f(tint.r, tint.g, tint.b, tint.a);
+    // ---- client arrays
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glVertexPointer(3, GL_FLOAT, sizeof(Vector3), dc.positions);
+    g_stats.clientArrayBytes += dc.vertexCount * (int)sizeof(Vector3); g_stats.shVerts[shi] += dc.vertexCount;
+    if (textured) {
+      const Vector2* uv = dc.uvs;
+      if (!stId) {
+        s_uv.resize(dc.vertexCount);
+        for (int i = 0; i < dc.vertexCount; i++) s_uv[i] = Vector2(dc.uvs[i].x * sx + ox, dc.uvs[i].y * sy + oy);
+        uv = s_uv.data();
+      }
+      glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+      glTexCoordPointer(2, GL_FLOAT, sizeof(Vector2), uv);
+      g_stats.clientArrayBytes += dc.vertexCount * (int)sizeof(Vector2);
+    } else {
+      glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    }
+    // C = vertexColor * _Color (the parts the shader has); white where the mesh has no colours (Unity default attribute)
+    if (s.useVertexColor && dc.colors) {
+      const Color32* col = dc.colors;
+      if (tinted) {
+        s_col.resize(dc.vertexCount);
+        for (int i = 0; i < dc.vertexCount; i++)
+          s_col[i] = Color32(Mul8(dc.colors[i].r, tint.r), Mul8(dc.colors[i].g, tint.g), Mul8(dc.colors[i].b, tint.b), Mul8(dc.colors[i].a, tint.a));
+        col = s_col.data();
+        g_stats.cpuColorMul++; g_stats.shMul[shi]++;
+      }
+      glEnableClientState(GL_COLOR_ARRAY);
+      glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Color32), col);
+      g_stats.clientArrayBytes += dc.vertexCount * (int)sizeof(Color32);
+    } else {
+      glDisableClientState(GL_COLOR_ARRAY);
+      glColor4f(tint.r, tint.g, tint.b, tint.a);
+    }
+    // ---- indices (u16)
+    const uint16_t* idx = dc.indices16; int maxIdx = dc.maxIndex;
+    if (!idx) {
+      s_idx.resize(dc.indexCount);
+      maxIdx = 0;
+      for (int i = 0; i < dc.indexCount; i++) { int v = dc.indices[i]; maxIdx = v > maxIdx ? v : maxIdx; s_idx[i] = (uint16_t)v; }
+      idx = s_idx.data();
+      g_stats.idxConvert++;
+    }
+    g_stats.clientArrayBytes += dc.indexCount * 2;
+    if (maxIdx < dc.vertexCount && maxIdx < 65536) glDrawElements(GL_TRIANGLES, dc.indexCount, GL_UNSIGNED_SHORT, idx);   // stale triangle lists must not read past the vertex arrays
   }
 
-  // ---- indices (u16)
-  s_idx.resize(dc.indexCount);
-  int maxIdx = 0;
-  for (int i = 0; i < dc.indexCount; i++) { int v = dc.indices[i]; maxIdx = v > maxIdx ? v : maxIdx; s_idx[i] = (uint16_t)v; }
-  if (maxIdx < dc.vertexCount && maxIdx < 65536) glDrawElements(GL_TRIANGLES, dc.indexCount, GL_UNSIGNED_SHORT, s_idx.data());   // stale triangle lists must not read past the vertex arrays
-
-  if (textured) glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-  if (ps.colorMask != 15) glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
   if (s.noMVP) { glMatrixMode(GL_PROJECTION); glPopMatrix(); }
   glMatrixMode(GL_MODELVIEW);
   glPopMatrix();
@@ -401,21 +532,25 @@ void EndFrameAndPresent() {
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
   glDisable(GL_TEXTURE_2D);
+  InvalidateGlState();
 
   vglSwapBuffers(dqv_common_dialog_active ? GL_TRUE : GL_FALSE);    // WP3: sceMsgDialog (ApplicationQuit) needs the common-dialog swap
 }
 
 void CopyTargetTo(unsigned tex, int w, int h) {
-  glBindTexture(GL_TEXTURE_2D, tex);
+  glBindTexture(GL_TEXTURE_2D, tex); s_boundTex = ~0u;
   glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, std::min(w, g_tgtW), std::min(h, g_tgtH));
 }
 
+static int g_blitX, g_blitY, g_blitW = 0, g_blitH;
+void SetBlitRect(int x, int y, int w, int h) { g_blitX = x; g_blitY = y; g_blitW = w; g_blitH = h; }
 void BlitFullscreen(unsigned srcTex, const ShaderDesc* sd, Color tint, float brightness) {
   static const Vector3 pos[4] = { Vector3(-1, -1, 0), Vector3(1, -1, 0), Vector3(1, 1, 0), Vector3(-1, 1, 0) };
   static const Vector2 uv[4] = { Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1) };
   static const int idx[6] = { 0, 2, 1, 0, 3, 2 };
   glViewport(0, 0, g_tgtW, g_tgtH);
-  glEnable(GL_SCISSOR_TEST); glScissor(0, 0, g_tgtW, g_tgtH);
+  glEnable(GL_SCISSOR_TEST);
+  if (g_blitW > 0) glScissor(g_blitX, g_blitY, g_blitW, g_blitH); else glScissor(0, 0, g_tgtW, g_tgtH);     // full-target quad, clipped to the camera rect: the texel under each pixel is the one the camera rendered there
   glMatrixMode(GL_PROJECTION); glLoadIdentity(); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
   DrawCall dc{};
   dc.sd = sd; dc.texture = srcTex; dc.tint = tint; dc.brightness = brightness; dc.stScale = Vector2(1, 1);
@@ -426,7 +561,7 @@ void BlitFullscreen(unsigned srcTex, const ShaderDesc* sd, Color tint, float bri
 // ------------------------------------------------------------------------------------------------ textures
 unsigned CreateTexture(int w, int h, int packFormat, const void* pixels) { return MakeTexture(w, h, packFormat, pixels); }
 void UpdateTexture(unsigned id, int w, int h, int packFormat, const void* pixels) {
-  glBindTexture(GL_TEXTURE_2D, id);
+  glBindTexture(GL_TEXTURE_2D, id); s_boundTex = ~0u;
   GLenum f = GL_RGBA, type = GL_UNSIGNED_BYTE;
   switch (packFormat) {
     case DQV_TF_A8: f = GL_ALPHA; break;
@@ -438,7 +573,7 @@ void UpdateTexture(unsigned id, int w, int h, int packFormat, const void* pixels
 }
 void DeleteTexture(unsigned id) { GLuint i = id; glDeleteTextures(1, &i); }
 void SetTextureSampler(unsigned id, int filter, int wrap) {
-  glBindTexture(GL_TEXTURE_2D, id);
+  glBindTexture(GL_TEXTURE_2D, id); s_boundTex = ~0u;
   GLint mag = filter == 0 ? GL_NEAREST : GL_LINEAR;
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mag);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mag);

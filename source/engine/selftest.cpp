@@ -1,3 +1,4 @@
+#ifdef DQV_DEV_TOOLS
 // engine/selftest.cpp -- engine core self tests (WP1). Run at boot when ux0:data/dqv/enginetest.on exists (Engine::RunSelfTestsIfRequested), or on the host
 // (tools/hosttest). Every check logs "[selftest] PASS/FAIL ..."; the summary line is "SELFTEST: <n> checks, <m> failures". Numbers (node/component counts, bounds,
 // texture names, animation states, memory) are logged so a run documents the state of the asset pipeline.
@@ -439,3 +440,5 @@ bool Engine::RunSelfTestsIfRequested() {
 }
 
 }  // namespace miniunity
+
+#endif  // DQV_DEV_TOOLS

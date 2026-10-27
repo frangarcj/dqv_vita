@@ -14,6 +14,8 @@
 #include "game/Field.hpp"
 #include "game/Global.hpp"
 #include "game/ParticleSystem.hpp"
+#include "game/PadFocus.hpp"
+#include "game/DevCheats.hpp"
 #include "game/SceneCamera.hpp"
 #include "game/Sepia.hpp"
 #include "game/Sound.hpp"
@@ -22,6 +24,7 @@
 #include "native/native_bridge.hpp"
 #include "native/packet_recorder.hpp"
 #include "native/packet_replay.hpp"
+#include "platform/perf.hpp"
 #include "utils/logger.h"
 
 using namespace miniunity;
@@ -36,6 +39,7 @@ const char* NativeManager::m_string[32];
 int NativeManager::m_input_offset = 0, NativeManager::m_output_offset = 0, NativeManager::m_float_offset = 0;
 int NativeManager::m_camera_mode = 0, NativeManager::m_camera_flag = 0, NativeManager::m_fld_etc = -1;
 bool NativeManager::m_fld_load = false;
+std::string NativeManager::s_sceneName = "(title)";
 std::list<int> NativeManager::m_anim_list;
 FldObject NativeManager::m_fld;
 Chara* NativeManager::m_chara[40];
@@ -78,6 +82,7 @@ void NativeManager::cmd_fld_load() {
   CharaTerm();
   std::string text = std::string("map/") + (GetString(num & 0xFF) ? GetString(num & 0xFF) : "");
   Debug::Log("map_name = [%s] : %d", text.c_str(), num2);
+  s_sceneName = text;
   if (m_fld_load) m_fld.Term();
   m_anim_list.clear();
   m_fld.Load(text);
@@ -98,6 +103,7 @@ void NativeManager::cmd_fld_etc() {
 void NativeManager::cmd_field_load() {
   int num = GetInt();
   Debug::Log("cmd_field_load(%d)", num);
+  s_sceneName = num > 0 ? "worldmap" : s_sceneName;
   if (num > 0) {
     if (m_fld_load) { m_fld_load = false; m_fld.Term(); }
     if (m_camera_mode != 0) { m_camera_mode = 0; Global::InitCamera(0); }
@@ -182,6 +188,7 @@ void NativeManager::cmd_chara() {
   if (btst(num, 8192)) {
     Vector3 v = GetVector3();
     if (chara) { chara->SetPosition(v); chara->m_billboard_request = true; }
+    if ((num & 0xFF) == 0 && DevCheats::HeroPosLog()) { static Vector3 s_last; if ((v - s_last).magnitude() > 0.001f) { l_info("CHARA0 pos f%d (%.3f, %.3f, %.3f)", s_frame, v.x, v.y, v.z); s_last = v; } }   // hero position as sent by the native (walk tests)
   }
   if (btst(num, 16384)) { int n2 = GetInt(); if (chara) chara->SetPattern(n2 & 0xFF, n2 >> 8); }
   if (btst(num, 32768)) { Vector3 v = GetVector3(); if (chara) chara->SetFieldPosition(v); }
@@ -357,6 +364,7 @@ void NativeManager::ReleaseStage() {
 void NativeManager::Update() { Update(TouchPad::m_press, TouchPad::m_toggle); }
 
 void NativeManager::Update(int padPress, int padToggle) {
+  PadFocus::Mask(padPress, padToggle);        // [WP3] a MenuPortItem screen has the focus: its d-pad / A / B must not also reach the field logic
   m_input_offset = 0;
   if (m_camera_flag > 0) {
     m_camera_flag = 0;
@@ -392,7 +400,9 @@ void NativeManager::Update(int padPress, int padToggle) {
       static bool s_ended; if (!s_ended) { s_ended = true; l_info("PacketReplay: end of trace after %d frames", PacketReplay::FramesPlayed()); if (PacketReplay::QuitAtEnd()) Application::Quit(); }
     }
   } else {
-    NativeCall::GameUpdate(padPress, padToggle);
+    perf::Begin(perf::S_NATIVE);
+  NativeCall::GameUpdate(padPress, padToggle);
+  perf::End(perf::S_NATIVE);
   }
 
   m_output_offset = 0; m_float_offset = 0; m_input_offset = 0;
@@ -459,3 +469,5 @@ void NativeManager::Update(int padPress, int padToggle) {
   }
   if (Sound::s_bgmState != 0) Sound::SystemUpdate();
 }
+
+const char* DqvCurrentScene() { return NativeManager::s_sceneName.c_str(); }       // input script `sync` command (platform/vita_input.cpp)

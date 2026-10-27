@@ -48,7 +48,7 @@ and screenshots are requested by the app itself at the given *frame numbers* (`u
 
 * Debug builds log everything (`l_debug/info/warn/success`, file reopened per line so a crash loses nothing); Release only errors. `-DDQV_FAST_BOOT=OFF` restores the real logo timing (1 s / 3 s / 1 s).
 * Packet trace: create `ux0:data/dqv/trace.on`, run, then `tools/pktdump.py <fs>/ux0/data/dqv/trace` (per-frame summary, flags desynchronised streams).
-* `tools/check_imports.py` checks `source/loader/dynlib_table.inc` against `refs/imports_*.txt`. `tools/convert/` = pack converter (Python, venv in `../tools/venv`), format in `tools/convert/FORMAT.md`, `make -C tools/convert test PACK=...` validates a pack with the runtime loader.
+* `tools/check_imports.py` checks `source/loader/dynlib_table.inc` against `refs/imports_*.txt`. `tools/convert/` = pack converter (Python, venv in `../tools/venv`), format in `tools/convert/FORMAT.md`; `web/` = TypeScript port of the same converter that runs in the browser (end-user setup page, see `web/README.md`; it must stay byte-identical to `tools/convert`: after changing either, run `node web/test/convert_node.mjs` and compare), `make -C tools/convert test PACK=...` validates a pack with the runtime loader.
 * Data layout (`ux0:data/dqv/`, shared with `port/`): `lib/*.so`, `main.obb`, `assets/filelist.bin`, `pack/` (199 MB), `saves/` (DevInit save dir), `dqvn.log`, optional `trace.on`, `trace/`, `dqvn.cfg`.
 * Constants (paths, load addresses, 408x544 logical size, language, device info) are in `source/config.h`.
 
@@ -207,6 +207,25 @@ Verdict:
 * UI: `UI-MEM` counters (see "Free of leaks" in the UI section) stay flat over 10 open/close cycles of any screen; the 4 700 cycles of the soak confirm it.
 * Not measurable in Vita3K: vitaGL pool free sizes (`vglMemFree` uses `sceClibMspaceMallocStats`, which the emulator stubs: all pools report the same bogus 2039 MB) - the columns are meaningful on real hardware only; native-side (libdq5core) allocations are inside the newlib heap numbers (the bionic shim mallocs); GXM textures/meshes are tracked through `tex`/`res`/`texMB`.
 * Notes for owners: 2 of the 6 battle stages (`btl_is_d`, `btl_dk1`) did not start through `battle <name>` (no `map_name` line, probably not valid native short names) - harness only; world-map (`field`) phases add no FLD (no map_name line), so the field-map loader is exercised by the towns/battle stages only.
+
+## Tester cheats and pad-only scripts (WP3)
+* `game/DevCheats.{hpp,cpp}`: cfg keys `nodamage`, `noencount`, `gold`, `party_hp`, `party_mp`, `warp` (+`warp_chapter`, `warp_delay`), `heropos`; documented in README "Debug options". `noencount` overwrites the first two words of
+  `btl::Encount::brew` (ARM, `mov r0,#0; bx lr`) with kuKernelCpuUnrestrictedMemcpy; the callers (`execField`, `execDungeon`) only start a battle when it returns non-zero. `warp` reuses `WarpTest` (`WarpTest::CreateFromCfg`).
+* Input scripts (`INPUT_SCRIPT`, `platform/vita_input.cpp`): besides buttons / touch / sticks there is `<F> sync <map substring> [tap <btn> <period>]` (wait for a map, tapping meanwhile; later events are relative to that moment).
+  `tools/padonly_to_cabin.txt` (boot -> New Game -> name -> cabin) and `tools/coverage/cave_walk.txt` (random walk + Cross taps, use with `warp=dab1 nodamage=1`) need no touch at all.
+* `PadFocus` (`game/PadFocus.cpp`): physical-button navigation of every MenuPortItem screen (see its header); `InputName` has its own pad path.
+* `tools/link_pad.ld`: pads the text segment so `vita-elf-create` always has room before the 64 KB aligned data segment.
+* Saves: `re/saves/README.txt` (restore a snapshot into `saves<slot>/`).
+
+## Branches and decisions
+
+- `main`: the native (Unity-free) port.
+- `unity-mono`: the parked Unity 4.7 + Mono 2.6 experiment (imported from the old `port/` repo, last commit 0333070).
+  It boots libunity/libmono through the so-loader (emulated signals for the Boehm GC, RWX heap via kubridge,
+  EGL/GLES2 over vitaGL with attribute compaction) and reaches the title screen and start menu in Vita3K at ~30 fps.
+  Kept as a reference and as a generic route for other Unity 4 Android games; not developed further.
+- Landscape: design A (world full width, menus in the right panel, dialogues bottom-centre) is the default.
+  The sliding-panel variant (design C in re/arch/07_LANDSCAPE.md) is dropped.
 
 ## Open problems / next steps
 

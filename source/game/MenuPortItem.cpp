@@ -2,6 +2,7 @@
 #include "game/Layout.hpp"
 #include "game/MenuPortItem.hpp"
 #include "game/MenuPortSystem.hpp"
+#include "game/PadFocus.hpp"
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
 #include "utils/logger.h"
@@ -58,13 +59,13 @@ void MenuPortItem::SetItemParam(short id, short no, std::string str) {
 }
 
 void MenuPortItem::Close() {
-  Layout::NotePanel(this, false);
+  if (m_uiLayer == 8) Layout::NotePanel(this, false);
   for (MenuParts* parts : m_partsList) Object::Destroy(parts->gameObject);
 }
 
 void MenuPortItem::SetVisible(bool bShow) {
   for (MenuParts* parts : m_partsList) parts->SetVisible(bShow);
-  Layout::NotePanel(this, bShow);
+  if (m_uiLayer == 8) Layout::NotePanel(this, bShow);
 }
 
 void MenuPortItem::NoticeReceive(Param prm) {
@@ -85,7 +86,7 @@ void MenuPortItem::NoticeReceive(Param prm) {
       for (MenuParts* button : m_buttonList) button->SetPush(false);
       for (MenuParts* parts2 : m_partsList) parts2->gameObject->SetActiveRecursively(false);
       m_objectActive = false;
-      Layout::NotePanel(this, false);
+      if (m_uiLayer == 8) Layout::NotePanel(this, false);
       break;
     case 8: m_bIgnoreDrawRequset = prm[1] != 0; break;
     case 10: SetItemParam(prm[1], prm[2], prm[3] | (prm[4] << 16)); break;
@@ -111,6 +112,7 @@ void MenuPortItem::Update(int pushState, Ray& ray) {
   }
   m_bDrawRequest = false;
   if (!m_enableInput) return;
+  if (m_objectActive && m_bDraw) PadFocus::Register(this);      // [WP3] physical-button focus (PadFocus.cpp)
   switch (pushState) {
     case 1:
       for (MenuParts* button : m_buttonList) {

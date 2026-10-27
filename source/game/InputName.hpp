@@ -16,6 +16,8 @@ public:
   void SetLanguage(int lng, int resultMax);
   void SetMode(int mode);
   void Update() override;
+  void ApplyAction(int state, MenuParts* hit);          // the release handler (touch) / pad actions: 1,2 mode  3 shift  4,5 accent  6 delete  7 enter  8 back  11 key `hit`
+  void PadUpdate();                                      // [WP3] physical-button focus (d-pad moves, Cross presses, Square delete, Triangle shift, L/R mode, Start enter, Circle back)
 
   static std::string ToUtf8(const std::u16string& s);
   static std::u16string FromUtf8(const std::string& s);
@@ -28,7 +30,7 @@ private:
   Transform* m_root = nullptr;
   MenuParts *m_nobu = nullptr, *m_upframe = nullptr;
   TextMesh* m_text = nullptr;
-  Camera* m_cam = nullptr;
+  Camera* m_cam = nullptr; Camera* m_uiCam = nullptr; bool m_boot = false;     // landscape start flow: centred panel camera (UiCameras)
   float m_invScale = 0, m_tail = 0, m_scrU = 0, m_scrD = 0, m_areaM = 0;
   bool m_bPress = false, m_pushed = false;
   float m_nobuS = 0;
@@ -45,6 +47,8 @@ private:
   int m_baseUFrame = 287;
   bool m_bDisableBack = false;
   std::string m_etcText[7];
+  int m_padFocus = 0, m_padHold = 0;
+  int m_padZone = 0;                                     // 0 = a key of the grid (m_padFocus), else the id of the focused function button (1/2 page tabs, 3 shift, 6 delete, 7 enter, 8 back)
 
   MenuParts* MakeNameButton(Vector3 bpos, int bid, Transform* prt);
   std::string MakeDispName(const std::u16string& str);

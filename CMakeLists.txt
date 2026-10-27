@@ -35,6 +35,15 @@ if (CMAKE_BUILD_TYPE STREQUAL "Debug")
   add_definitions(-DFALSOJNI_DEBUGLEVEL=1)
 endif()
 # Shortened Boot logo timing (0.35 s fades, 0.6 s hold instead of 1 s / 3 s): on while developing, switch off for releases.
+# DQVN_MEMSTATS: periodic PERF/MEMSTATS log lines (frame-time breakdown, draw counters, heap / vitaGL pool usage), see platform/perf.hpp. Default ON in Debug.
+if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+  option(DQVN_MEMSTATS "Periodic performance/memory statistics" ON)
+else()
+  option(DQVN_MEMSTATS "Periodic performance/memory statistics" OFF)
+endif()
+if (DQVN_MEMSTATS)
+  add_definitions(-DDQVN_MEMSTATS)
+endif()
 if (CMAKE_BUILD_TYPE STREQUAL "Debug")
   set(DQV_FAST_BOOT_DEFAULT ON)
 else()
@@ -130,6 +139,9 @@ target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC
                            ${CMAKE_SOURCE_DIR}/source/pack
                            ${CMAKE_SOURCE_DIR}/include)
 
+# vita-elf-create needs room between the end of the text segment and the 64 KB aligned data segment (see tools/link_pad.ld)
+target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -Wl,-T,${CMAKE_SOURCE_DIR}/tools/link_pad.ld)
+
 target_link_libraries(${CMAKE_PROJECT_NAME}
                       -Wl,--whole-archive pthread -Wl,--no-whole-archive
                       OpenSLES
@@ -175,6 +187,9 @@ vita_create_vpk(${VITA_VPKNAME}.vpk ${VITA_TITLEID} eboot.bin
                 ${CMAKE_SOURCE_DIR}/extras/livearea/startup.png sce_sys/livearea/contents/startup.png
                 ${CMAKE_SOURCE_DIR}/extras/livearea/bg0.png sce_sys/livearea/contents/bg0.png
                 ${CMAKE_SOURCE_DIR}/extras/livearea/template.xml sce_sys/livearea/contents/template.xml
+                ${CMAKE_SOURCE_DIR}/extras/cg/dqv_gray.bin cg/dqv_gray.bin
+                ${CMAKE_SOURCE_DIR}/extras/cg/dqv_sepia_scr.bin cg/dqv_sepia_scr.bin
+                ${CMAKE_SOURCE_DIR}/extras/cg/dqv_sepia_fld.bin cg/dqv_sepia_fld.bin
                 )
 
 add_custom_target(send

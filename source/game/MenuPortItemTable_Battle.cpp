@@ -5,6 +5,9 @@
 #include "game/Boot.hpp"
 #include "game/BattleUpCursor.hpp"
 #include "game/HoppingNumber.hpp"
+#include "game/BattleStatusLayout.hpp"
+#include "game/UiCameras.hpp"
+#include "game/Layout.hpp"
 #include <algorithm>
 #include "game/NativeManager.hpp"
 #include "game/TouchPad.hpp"
@@ -84,6 +87,7 @@ MenuPortItem* MenuPortItemTable::Make_BattleUpStatus(short port, short type) {
 	cursor->AddIcon(0, 0.f, 0.f, 0.f, 2, true, 0.5f);
 	cursor->Build(4, 4, 0.f, 0.f, 0.f, menuParts->transform());
 	menuPortItem->AddParts(cursor);
+	if (BattleStatusLayout::Enabled()) BattleStatusLayout::Attach(menuParts->transform(), 4);    // landscape: larger status row on its own full-surface camera
 	menuPortItem->SetTableForCode(5, [=](short code) mutable
 	{
 		if (code < 0)
@@ -240,17 +244,24 @@ MenuPortItem* MenuPortItemTable::Make_MonsterName(short port, short type) {
 		{
 			num += 36.f;
 		}
+		// landscape (full-surface Status camera): plates are clamped to the world area beside the panel and sit in rows BELOW the monsters' feet / number marks
+		// (y 468 px, the middle ones of 3+ groups staggered 36 px lower) instead of the portrait band rows; the original overlap logic is kept
+		const bool wide = Layout::Wide();
+		const float ppu = 544.f / 600.f, W = (float)Layout::SurfaceW();
+		const float limLo = wide ? (8.f - W * 0.5f) / ppu + 71.f : -142.f, limHi = wide ? ((W - (float)Layout::UiW() - 8.f) - W * 0.5f) / ppu - 71.f : 142.f;
+		const float rowZ = wide ? (272.f - 468.f) / ppu : 0.f, stagger = wide ? -36.f / ppu : 58.f;
+		if (wide) num = rowZ;
 		for (int j = 0; j < code; j++)
 		{
 			MonsterNamePlate* monsterNamePlate = list[j];
 			Vector3 center = Vector3(monsterNamePlate->m_center.x, 0.f, num);
-			if (center.x < -142.f)
+			if (center.x < limLo)
 			{
-				center.x = -142.f;
+				center.x = limLo;
 			}
-			else if (center.x > 142.f)
+			else if (center.x > limHi)
 			{
-				center.x = 142.f;
+				center.x = limHi;
 			}
 			monsterNamePlate->m_name.center = center;
 			array[j] = monsterNamePlate;
@@ -262,7 +273,7 @@ MenuPortItem* MenuPortItemTable::Make_MonsterName(short port, short type) {
 			for (int num3 = code - 1; num2 < num3; num2++)
 			{
 				Vector3 center2 = array[num2]->m_name.center;
-				center2.z += 58.f;
+				center2.z += stagger;
 				array[num2]->m_name.center = center2;
 			}
 		}
@@ -281,14 +292,14 @@ MenuPortItem* MenuPortItemTable::Make_MonsterName(short port, short type) {
 						{
 							center3.x = num - 83.f;
 							center4.x = num + 83.f;
-							if (center3.x < -142.f)
+							if (center3.x < limLo)
 							{
-								center3.x = -142.f;
+								center3.x = limLo;
 								center4.x = center3.x + 166.f;
 							}
-							else if (center4.x > 142.f)
+							else if (center4.x > limHi)
 							{
-								center4.x = 142.f;
+								center4.x = limHi;
 								center3.x = center4.x - 166.f;
 							}
 						}
@@ -296,14 +307,14 @@ MenuPortItem* MenuPortItemTable::Make_MonsterName(short port, short type) {
 						{
 							center3.x = num + 83.f;
 							center4.x = num - 83.f;
-							if (center4.x < -142.f)
+							if (center4.x < limLo)
 							{
-								center4.x = -142.f;
+								center4.x = limLo;
 								center3.x = center4.x + 166.f;
 							}
-							else if (center3.x > 142.f)
+							else if (center3.x > limHi)
 							{
-								center3.x = 142.f;
+								center3.x = limHi;
 								center4.x = center3.x - 166.f;
 							}
 						}
@@ -313,13 +324,19 @@ MenuPortItem* MenuPortItemTable::Make_MonsterName(short port, short type) {
 				}
 			}
 		}
-		Vector3 vector = Vector3(0.f, 0.f, eIndent::SCREEN_HALF_HEIGHT - 400.f);
+		Vector3 vector = Vector3(0.f, 0.f, wide ? 0.f : eIndent::SCREEN_HALF_HEIGHT - 400.f);
 		for (MonsterNamePlate* monsterNamePlate2 : array)
 		{
 			monsterNamePlate2->m_name.center = monsterNamePlate2->m_name.center + vector;
 			monsterNamePlate2->m_fname->transform()->setPosition(monsterNamePlate2->m_name.center);
 		}
 	});
+	if (Layout::Wide())      // landscape: plates + number marks are placed and drawn with the full-surface Status camera (UiCameras::PlateCamera)
+	{
+		UiCameras::Status();
+		for (MenuParts* parts : menuPortItem->m_partsList) UiCameras::RetagFrom(parts->transform(), 8, UiCameras::kStatusLayer);
+		menuPortItem->m_uiLayer = UiCameras::kStatusLayer;
+	}
 	return menuPortItem;
 }
 

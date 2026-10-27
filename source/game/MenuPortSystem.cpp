@@ -4,6 +4,8 @@
 #include "game/Boot.hpp"
 #include "game/Global.hpp"
 #include "game/SceneCamera.hpp"
+#include "game/UiCameras.hpp"
+#include "game/PadFocus.hpp"
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
 #include "game/UiSelfTest.hpp"
@@ -114,6 +116,7 @@ void MenuPortSystem::internalUpdate() {
       case 2:
         if (menuPort != nullptr) {
           menuPort->Close();
+          if (menuPort->m_bootCounted) UiCameras::s_bootPorts--;
           delete menuPort;                    // (C#: garbage collected; the parts' GameObjects are destroyed by Close() at end of frame)
           s_ports[num] = nullptr;
           s_memLogPort = num;
@@ -138,13 +141,19 @@ void MenuPortSystem::internalUpdate() {
     case 3: s_pushState = 0; break;
     case 4: if (!pressRay) s_pushState = 0; break;
   }
+  PadFocus::BeginFrame();                    // [WP3] physical-button focus: Circle -> cancel button, see PadFocus.cpp
   for (short num2 = 1; num2 < 32; num2++) {
     MenuPort* menuPort2 = s_ports[num2];
     for (MenuPort::Param param2 = Receive(num2); param2; param2 = Receive(num2)) {
       if (menuPort2) menuPort2->NoticeReceive(param2);
     }
-    if (menuPort2) menuPort2->Update(s_pushState, s_ray);
+    if (menuPort2) {
+      Ray r = s_ray;                         // landscape: ports drawn by another UI camera get the ray of the same finger through THAT camera
+      if (menuPort2->m_uiLayer != 8) TouchPad::GetPressRayFor(UiCameras::ForLayer(menuPort2->m_uiLayer), r);
+      menuPort2->Update(s_pushState, r);
+    }
   }
+  PadFocus::EndFrame();
   if (TouchPad::m_bToggleESC) {
     ApplicationQuit::Create();
     TouchPad::m_bToggleESC = false;

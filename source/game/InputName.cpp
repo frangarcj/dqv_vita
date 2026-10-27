@@ -1,8 +1,11 @@
 // game/InputName.cpp -- OWNER: WP4b.  Port of InputName.cs (see InputName.hpp).
 #include "game/Layout.hpp"
+#include "game/UiCameras.hpp"
 #include "game/InputName.hpp"
+#include "game/PadFocus.hpp"
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
+#include <cmath>
 
 static const char16_t C_NA = u'＠';        // '＠' = no key
 static const char16_t C_ALPHABET[70] = {
@@ -72,43 +75,11 @@ static bool HasVisibleChar(const std::u16string& s) {
   return false;
 }
 
-void InputName::Update() {
-  if (m_status == 9) return;
-  RawPads& pad = TouchPad::m_pad;
-  if (!m_bDisableBack && TouchPad::m_bToggleESC) { m_status = -1; Sound::PlaySE(300); }
-  if (m_status == -1) {
-    m_status = 9;
-  } else if (m_status == 1) {
-    std::string utf8 = ToUtf8(m_result);
-    m_port->Send(2, (short)utf8.size());
-    m_port->SendByteVec(std::vector<unsigned char>(utf8.begin(), utf8.end()));
-    m_status = 9;
-  } else if (m_bPress != pad.bIsPress()) {
-    if ((m_bPress = pad.bIsPress())) {
-      Ray ray = pad.GetRay(TouchPad::m_camera);
-      bool flag = false;
-      for (MenuParts* item : m_etc) {
-        if (item && item->m_isHit(ray)) {
-          (m_hit = item)->SetPush(m_pushed = true);
-          m_state = item->m_buttonId;
-          Sound::PlaySE(300);
-          flag = true;
-          break;
-        }
-      }
-      if (flag || !(Mathf::Abs(ray.origin.z) < m_areaM)) return;
-      ray = pad.GetRay(m_cam);
-      if (m_nobu->m_isHit(ray)) { m_nobuS = ray.origin.z - m_nobu->transform()->position().z; m_state = 10; return; }
-      for (MenuParts* c : m_chars) {
-        if (c && c->m_isHit(ray)) { (m_hit = c)->SetPush(m_pushed = true); m_state = 11; Sound::PlaySE(300); break; }
-      }
-      return;
-    }
-    if (m_pushed) {
+void InputName::ApplyAction(int state, MenuParts* hit) {
       bool flag2 = false;
-      switch (m_state) {
-        case 1: SetMode(0); m_hit = nullptr; break;
-        case 2: SetMode(1); m_hit = nullptr; break;
+      switch (state) {
+        case 1: SetMode(0); hit = nullptr; break;
+        case 2: SetMode(1); hit = nullptr; break;
         case 3:
           if (m_shiftNum == 1) { m_bShift = !m_bShift; SetMode(m_mode); }
           else if (!m_result.empty()) {
@@ -123,7 +94,7 @@ void InputName::Update() {
           break;
         case 4: case 5:
           if (!m_result.empty()) {
-            int mul = m_state == 4 ? 2 : 3;
+            int mul = state == 4 ? 2 : 3;
             int num12 = m_mojisLen >> 2, num13 = (int)m_result.size() - 1, num14 = m_pushedIds[num13], num15 = num14 % num12, num16 = num15 + num12 * mul;
             m_mojis = MojiSet(m_mojiModes[num13]);
             if (m_mojis[num15] != m_mojis[num16]) {
@@ -148,9 +119,9 @@ void InputName::Update() {
           if (m_bDefName) { m_bDefName = false; m_result.clear(); }
           if ((int)m_result.size() < m_max) {
             m_mojiModes[m_result.size()] = m_mode;
-            m_pushedIds[m_result.size()] = m_hit->m_buttonId;
-            if (m_bShift) { m_result += m_mojis[m_hit->m_buttonId + (m_mojisLen >> 1)]; m_bShift = false; SetMode(m_mode); }
-            else m_result += m_mojis[m_hit->m_buttonId];
+            m_pushedIds[m_result.size()] = hit->m_buttonId;
+            if (m_bShift) { m_result += m_mojis[hit->m_buttonId + (m_mojisLen >> 1)]; m_bShift = false; SetMode(m_mode); }
+            else m_result += m_mojis[hit->m_buttonId];
             flag2 = true;
           }
           break;
@@ -163,6 +134,101 @@ void InputName::Update() {
         m_etc[6]->m_list[0]->m_intChanger(num17);
       }
     }
+
+
+// [WP3] physical-button path.  Focus = index into m_chars (5 columns); d-pad moves (skipping unused keys), the list scrolls like the touch knob, Cross presses.
+void InputName::PadUpdate() {
+  PadFocus::Modal();
+  int t = TouchPad::m_toggle & ~0x100, h = TouchPad::m_press;
+  int dx = 0, dy = 0;
+  if (t & 1) dy = -1; else if (t & 2) dy = 1; else if (t & 4) dx = -1; else if (t & 8) dx = 1;      // dy: +1 = next row (down)
+  if (h & 0xF) { m_padHold++; if (!(dx | dy) && m_padHold > 16 && (m_padHold % 5) == 0) { dy = (h & 1) ? -1 : (h & 2) ? 1 : 0; dx = dy ? 0 : ((h & 4) ? -1 : 1); } } else m_padHold = 0;
+  int num = m_mojisLen >> m_shiftNum;
+  auto valid = [&](int i) { return i >= 0 && i < num && i < (int)m_chars.size() && m_chars[i] != nullptr && m_mojis[i] != C_NA; };
+  if (!valid(m_padFocus)) { m_padFocus = 0; while (m_padFocus < num && !valid(m_padFocus)) m_padFocus++; }
+  auto etcOk = [&](int id) { return id >= 1 && id <= 8 && id != 4 && id != 5 && (int)m_etc.size() >= id && m_etc[id - 1] && (id != 8 || !m_bDisableBack); };
+  if (m_padZone && !etcOk(m_padZone)) m_padZone = 0;
+  if (dx || dy) {
+    const int cols = 5, rows = (num + cols - 1) / cols;
+    int c = m_padFocus % cols, r = m_padFocus / cols, zone = m_padZone;
+    if (zone == 0) {
+      if (dy < 0 && r == 0) zone = c <= 2 ? 1 : 2;                                  // up from the top row: the page tabs
+      else if (dy > 0 && r == rows - 1) zone = c <= 1 ? 3 : 6;                      // down from the last row: Shift / Delete
+      else {
+        for (int guard = 0; guard < 40; guard++) {
+          c = (c + dx + cols) % cols; r = (r + dy + rows) % rows;
+          if (valid(r * cols + c)) { m_padFocus = r * cols + c; break; }
+        }
+      }
+    } else {
+      auto gridAt = [&](int row, int col) { int i = row * cols + col; if (valid(i)) return i; for (int k = 0; k < cols; k++) if (valid(row * cols + k)) return row * cols + k; return m_padFocus; };
+      switch (zone) {
+        case 1: if (dx > 0) zone = 2; else if (dy > 0) { zone = 0; m_padFocus = gridAt(0, 0); } break;
+        case 2: if (dx < 0) zone = 1; else if (dy > 0) { zone = 0; m_padFocus = gridAt(0, 3); } break;
+        case 3: if (dx > 0) zone = 6; else if (dy < 0) { zone = 0; m_padFocus = gridAt(rows - 1, 0); } else if (dy > 0) zone = 7; break;
+        case 6: if (dx < 0) zone = 3; else if (dy < 0) { zone = 0; m_padFocus = gridAt(rows - 1, 4); } else if (dy > 0) zone = etcOk(8) ? 8 : 7; break;
+        case 7: if (dx > 0 && etcOk(8)) zone = 8; else if (dy < 0) zone = 3; break;
+        case 8: if (dx < 0) zone = 7; else if (dy < 0) zone = 6; break;
+      }
+      if (!etcOk(zone) && zone) zone = m_padZone;
+    }
+    if (zone != m_padZone || true) { m_padZone = zone; Sound::PlaySE(300); }
+  }
+  // scroll so that the focused row is visible (same maths as the knob drag in Update)
+  if (m_padZone == 0) {
+    int r = m_padFocus / 5;
+    float rootZ = std::fmin(std::fmax(BTN_Y_SPAN * (float)(r - 1), 0.f), m_tail > 0.f ? m_tail : 0.f);
+    m_root->setPosition(Vector3(0.f, 0.f, rootZ));
+    if (m_nobu && m_tail > 0.f) { Vector3 lp = m_nobu->transform()->localPosition; lp.y = m_scrU - rootZ / m_tail * (m_scrU - m_scrD); m_nobu->transform()->localPosition = lp; }
+  }
+  MenuParts* focus = (m_padZone == 0 && valid(m_padFocus)) ? m_chars[m_padFocus] : nullptr;
+  if ((t & 0x200) && focus) { m_hit = focus; ApplyAction(11, focus); Sound::PlaySE(300); m_hit = nullptr; }
+  else if ((t & 0x200) && m_padZone) { ApplyAction(m_padZone, nullptr); Sound::PlaySE(300); }               // Cross on a function button
+  if (t & 0x1000) { ApplyAction(6, nullptr); Sound::PlaySE(300); }                    // Square: delete
+  if (t & 0x800) { ApplyAction(3, nullptr); Sound::PlaySE(300); }                     // Triangle: shift
+  if (t & 0x10) ApplyAction(1, nullptr);                                              // L: alphabet page
+  if (t & 0x20) ApplyAction(2, nullptr);                                              // R: accent page
+  if (TouchPad::m_bToggleESC) { TouchPad::m_bToggleESC = false; ApplyAction(7, nullptr); }   // Start (= Escape key in vita_input): enter
+  if ((t & 0x400) && !m_bDisableBack) { m_status = -1; Sound::PlaySE(300); }          // Circle: back
+  if (m_status == 9) PadFocus::ShowMarker(nullptr);
+  else if (m_padZone) PadFocus::ShowMarker(m_etc[m_padZone - 1]);                      // function buttons: MenuCamera
+  else PadFocus::ShowMarker(valid(m_padFocus) ? m_chars[m_padFocus] : nullptr, m_cam);   // grid keys are drawn by the keyboard camera (layer 10), clipped to its viewport
+}
+
+void InputName::Update() {
+  if (m_status == 9) return;
+  if (!m_chars.empty() && m_nobu) PadUpdate();
+  RawPads& pad = TouchPad::m_pad;
+  if (!m_bDisableBack && TouchPad::m_bToggleESC) { m_status = -1; Sound::PlaySE(300); }
+  if (m_status == -1) {
+    m_status = 9;
+  } else if (m_status == 1) {
+    std::string utf8 = ToUtf8(m_result);
+    m_port->Send(2, (short)utf8.size());
+    m_port->SendByteVec(std::vector<unsigned char>(utf8.begin(), utf8.end()));
+    m_status = 9;
+  } else if (m_bPress != pad.bIsPress()) {
+    if ((m_bPress = pad.bIsPress())) {
+      Ray ray = pad.GetRay(m_uiCam ? m_uiCam : TouchPad::m_camera);
+      bool flag = false;
+      for (MenuParts* item : m_etc) {
+        if (item && item->m_isHit(ray)) {
+          (m_hit = item)->SetPush(m_pushed = true);
+          m_state = item->m_buttonId;
+          Sound::PlaySE(300);
+          flag = true;
+          break;
+        }
+      }
+      if (flag || !(Mathf::Abs(ray.origin.z) < m_areaM)) return;
+      ray = pad.GetRay(m_cam);
+      if (m_nobu->m_isHit(ray)) { m_nobuS = ray.origin.z - m_nobu->transform()->position().z; m_state = 10; return; }
+      for (MenuParts* c : m_chars) {
+        if (c && c->m_isHit(ray)) { (m_hit = c)->SetPush(m_pushed = true); m_state = 11; Sound::PlaySE(300); break; }
+      }
+      return;
+    }
+    if (m_pushed) ApplyAction(m_state, m_hit);
     if (m_hit) { m_hit->SetPush(false); m_hit = nullptr; }
     m_pushed = false;
     m_state = 0;
@@ -172,7 +238,7 @@ void InputName::Update() {
     if (m_state == 0 && m_nobu->m_isHit(ray2)) { m_nobuS = ray2.origin.z - m_nobu->transform()->position().z; m_state = 10; }
     switch (m_state) {
       case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8:
-        ray2 = pad.GetRay(TouchPad::m_camera);
+        ray2 = pad.GetRay(m_uiCam ? m_uiCam : TouchPad::m_camera);
         m_hit->SetPush(m_pushed = m_hit->m_isHit(ray2));
         break;
       case 11: m_hit->SetPush(m_pushed = m_hit->m_isHit(ray2)); break;
@@ -282,6 +348,7 @@ void InputName::SetLanguage(int lng, int resultMax) {
   m_uol->Add(m_root->gameObject);
   m_uol->Add(gameObject);
   SetMode(0);
+  if (m_boot) UiCameras::RetagFrom(transform(), 8, UiCameras::kBootLayer);     // landscape start flow: layer-8 parts follow the centred camera
 }
 
 void InputName::SetVisible(bool bShow) {
@@ -307,6 +374,7 @@ void InputName::SetMode(int mode) {
       else { m_chars[i]->m_list[0]->m_intChanger(0); m_chars[i]->m_list[1]->m_stringChanger(ToUtf8(std::u16string(1, m_mojis[num2 + i]))); }
     }
   }
+  if (m_boot) UiCameras::RetagFrom(transform(), 8, UiCameras::kBootLayer);     // landscape start flow: layer-8 parts follow the centred camera
 }
 
 void InputName::Setup(UnityOBJList& uol) {
@@ -324,7 +392,9 @@ void InputName::Setup(UnityOBJList& uol) {
   transform()->Rotate(90.f, 0.f, 0.f);
   m_cam = gameObject->AddComponent<Camera>();
   m_cam->orthographic = true;
-  m_cam->rect = Layout::UiRect();
+  m_boot = UiCameras::BootPhase();
+  m_cam->rect = m_boot ? UiCameras::BootRect() : Layout::UiRect();
+  m_uiCam = m_boot ? UiCameras::Boot() : TouchPad::m_camera;
   float num5 = (m_cam->orthographicSize = 225.f * (1.f / aspect));
   m_cam->cullingMask = 1024;
   m_cam->depth = 2.f;
@@ -373,4 +443,5 @@ void InputName::Setup(UnityOBJList& uol) {
       m_parts[1]->m_list[0]->m_intChanger(code);
     }
   });
+  if (m_boot) UiCameras::RetagFrom(transform(), 8, UiCameras::kBootLayer);     // landscape start flow: layer-8 parts (back/OK buttons...) follow the centred camera
 }

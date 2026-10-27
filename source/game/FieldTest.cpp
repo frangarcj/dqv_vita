@@ -1,3 +1,4 @@
+#ifdef DQV_DEV_TOOLS
 #include "game/FieldTest.hpp"
 
 #include <cmath>
@@ -77,3 +78,5 @@ void Create() {
   l_info("FieldTest: %d entries", (int)g_entries.size());
 }
 }  // namespace FieldTest
+
+#endif  // DQV_DEV_TOOLS
