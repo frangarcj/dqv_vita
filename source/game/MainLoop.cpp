@@ -11,7 +11,6 @@
 #include "game/Fade.hpp"
 #include "game/Global.hpp"
 #include "game/MenuParts.hpp"
-#include "game/MenuPortHost.hpp"
 #include "game/MenuPortSystem.hpp"
 #include "game/MeshChara.hpp"
 #include "game/NativeManager.hpp"
@@ -65,10 +64,9 @@ void MainLoop::Update() {
   if ((Global::Flag & 0x30000) != 0) return;
   if (s_firstUpdate) { s_firstUpdate = false; vita_input::SetPreGame(false); l_info("STATE f%d: first GameUpdate (pad word %03x/%03x)", Time::frameCount, TouchPad::m_press, TouchPad::m_toggle); }
   NativeManager::Update();
-  MenuPortHost::Pump();                        // keeps the native->host mailbox drained until WP4's MenuPortSystem dispatcher takes over
   Sound::AudioTestUpdate();
 
-  // ---- state timeline (grep "STATE" in dqvn.log): Global.Flag changes, first appearance of every packet opcode, MenuPort opens (MenuPortHost) ----
+  // ---- state timeline (grep "STATE" in dqvn.log): Global.Flag changes, first appearance of every packet opcode; MenuPort opens/closes are logged by MenuPortSystem ----
   const NativeManager::FrameStats& st = NativeManager::LastFrame();
   if (st.flagOut != s_prevFlag) { l_info("STATE f%d: Global.Flag %05x -> %05x", st.frame, s_prevFlag < 0 ? 0 : s_prevFlag, st.flagOut); s_prevFlag = st.flagOut; }
   for (int i = 0; i < NativeManager::NUM_CMDS; i++)

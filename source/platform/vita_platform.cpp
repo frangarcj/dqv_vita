@@ -45,7 +45,8 @@ static void OnResume(const char* why) {
 
 void PollFrame() {
   SceAppMgrSystemEvent ev;
-  if (sceAppMgrReceiveSystemEvent(&ev) >= 0 && ev.systemEvent == SCE_APPMGR_SYSTEMEVENT_ON_RESUME) OnResume("ON_RESUME event");
+  // (the ON_RESUME system event is only drained: Vita3K reports it on every call; real suspends freeze the process and show up as a frame gap below)
+  (void)sceAppMgrReceiveSystemEvent(&ev);
   uint64_t now = sceKernelGetProcessTimeWide();
   if (s_lastFrame && now - s_lastFrame > 1500000ull && s_total > 10) OnResume("frame gap");
   s_lastFrame = now;
