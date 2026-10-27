@@ -136,7 +136,7 @@ public:
   static MenuPortItem* Make_MapButton(short port, short type);
   static MenuPortItem* Make_ShopMap(short port, short type);
   static MenuPortItem* Make_CityMap(short port, short type);
-  static MenuPortItem* Make_WorldLargeMap(short port, short type);   // [unported]
+  static MenuPortItem* Make_WorldLargeMap(short port, short type);
   static MenuPortItem* Make_Config(short port, short type);
   static MenuPortItem* Make_MonsterEncyclopedia(short port, short type);
   static MenuPortItem* Make_BattleUpStatus(short port, short type);
