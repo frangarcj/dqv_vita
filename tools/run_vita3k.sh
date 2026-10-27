@@ -1,0 +1,62 @@
+#!/bin/bash
+# Install the freshly built VPK into Vita3K's portable fs, run it headless-ish with automatic screenshots,
+# kill it, and collect the logs.   Usage: tools/run_vita3k.sh [duration_s=40] [shot_frames="300,600,900"]
+# Output (under build/): vita3k-run.log (emulator log), dqvn.log (our log), vita3k-stdout.log, shots/
+#
+# Several agents share ONE Vita3K install: this script never `pkill`s anything, it only kills the emulator process it started.
+set -u
+DUR=${1:-40}
+SHOTS=${2:-300,600,900}
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+V3K=/Users/frangar/Fun/vita3k/build/macos/bin
+BIN=$V3K/Vita3K.app/Contents/MacOS/Vita3K
+FS=$V3K/portable/fs
+TITLEID=DQVN00001
+VPK=${VPK:-$HERE/build/dqvn.vpk}
+APPTITLE="Dragon Quest V"
+
+[ -f "$VPK" ] || { echo "missing $VPK (build first: cd build && make)"; exit 1; }
+mkdir -p "$HERE/build"
+
+# NOTE: other agents run `pkill -9 -f "MacOS/Vita3K"` before their runs. The emulator is therefore started with a different argv[0]
+# (exec -a v3k-dqvn): their pkill/pgrep patterns do not match it, and we only ever kill our own PID. Two emulators may run at the same time
+# (separate title ids, shared portable fs). Consequences: we cannot truncate/copy portable/vita3k.log (shared) - the emulator log is taken from
+# our own stdout capture - and screenshots are requested by the app itself (ux0:data/dqv/dqvn.cfg: shot_frames=...) so file names are unique.
+
+# (Re)install the app by unpacking the VPK (it is a zip).
+rm -rf "$FS/ux0/app/$TITLEID"
+mkdir -p "$FS/ux0/app/$TITLEID"
+unzip -q -o "$VPK" -d "$FS/ux0/app/$TITLEID"
+
+# kubridge must be loaded through taiHEN's config.txt or the loader aborts.
+if ! grep -q "kubridge.skprx" "$FS/ux0/tai/config.txt" 2>/dev/null; then
+  mkdir -p "$FS/ux0/tai"
+  printf '*KERNEL\nux0:tai/kubridge.skprx\n' > "$FS/ux0/tai/config.txt"
+fi
+[ -f "$FS/ux0/tai/kubridge.skprx" ] || { echo "missing $FS/ux0/tai/kubridge.skprx"; exit 1; }
+
+[ -f "$FS/ux0/data/dqv/lib/libdq5core.so" ] || echo "WARNING: no libdq5core.so in ux0:data/dqv/lib (run tools/setup_data.sh)"
+rm -f "$FS/ux0/data/dqv/dqvn.log"
+
+SHOTDIR="$V3K/portable/screenshots/$APPTITLE"
+# frames at which the app asks the emulator for a screenshot (see game/GameLoop.cpp); SHOT_FRAMES env or 2nd argument (comma list of FRAME NUMBERS)
+printf 'shot_frames=%s\n' "$SHOTS" > "$FS/ux0/data/dqv/dqvn.cfg"
+START_TS=$(date +%s)
+
+cd "$V3K"
+( exec -a v3k-dqvn "$BIN" -w -r "$TITLEID" ) > "$HERE/build/vita3k-stdout.log" 2>&1 &
+PID=$!
+# watchdog: kill OUR process after DUR seconds (also ends early if it exits by itself)
+( sleep "$DUR"; kill -9 "$PID" 2>/dev/null ) &
+WD=$!
+wait "$PID" 2>/dev/null
+kill "$WD" 2>/dev/null
+echo "emulator exited (pid $PID)"
+
+grep -v "^\[mvk" "$HERE/build/vita3k-stdout.log" > "$HERE/build/vita3k-run.log" 2>/dev/null
+cp "$FS/ux0/data/dqv/dqvn.log" "$HERE/build/dqvn.log" 2>/dev/null
+rm -rf "$HERE/build/shots"; mkdir -p "$HERE/build/shots"
+cp "$SHOTDIR"/dqvn_* "$HERE/build/shots/" 2>/dev/null
+echo "vita3k log: $HERE/build/vita3k-run.log ($(wc -l < "$HERE/build/vita3k-run.log" 2>/dev/null) lines)"
+echo "our log:    $HERE/build/dqvn.log ($(wc -l < "$HERE/build/dqvn.log" 2>/dev/null) lines)"
+echo "shots:"; ls -1 "$HERE/build/shots"

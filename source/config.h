@@ -1,0 +1,62 @@
+/*
+ * config.h -- every path / address / size the native port depends on, in one place.
+ *
+ * DATA_PATH comes from CMake (-DDATA_PATH="ux0:data/dqv/", trailing '/'); the rest is derived here.
+ * The data directory is SHARED with the Unity+Mono experiment (port/): lib/, main.obb, assets/ are the same
+ * files. Everything this port writes uses distinct names (log, saves) so both can coexist.
+ *
+ *   lib/libdq5core.so lib/libsdlib_android.so   ARMv7 NEON libs of the APK (flat, original names)
+ *   main.obb                                    the untouched OBB (libdq5core fopen()s + fseek()s it)
+ *   assets/filelist.bin                         AAssetManager root: the table LoadFileList() consumes
+ *   pack/                                       index.bin + {meta,mesh,tex,blob}.pak   (tools/convert output)
+ *   saves/                                      DevInit savePath (data1..9.dat)
+ *   dqvn.log                                    this port's log (truncated every boot)
+ */
+#ifndef DQVN_CONFIG_H
+#define DQVN_CONFIG_H
+
+#ifndef DATA_PATH
+#define DATA_PATH "ux0:data/dqv/"
+#endif
+
+#define LIB_PATH         DATA_PATH "lib/"
+#define OBB_PATH         DATA_PATH "main.obb"
+#define ASSETS_PATH      DATA_PATH "assets/"
+#define PACK_PATH        DATA_PATH "pack"
+#define SAVE_PATH        DATA_PATH "saves/"
+#define TRACE_PATH       DATA_PATH "trace/"
+#define SHADER_CACHE     DATA_PATH "shader_cache"
+#define LOG_FILE_PATH    DATA_PATH "dqvn.log"
+
+/* Modules (fixed load addresses via kubridge). Two modules, ~3.4 MiB: libdq5core + libsdlib_android. */
+#define MODULES_BASE_ADDR  0x98010000
+#define MODULE_PATCH_SIZE  0x10000
+#define KUSER_BLOCK_ADDR   0x9D000000
+
+/* newlib heap (ATTRIBUTE2=12 in the SFO). Multiple of 16 MiB (Vita3K aligns blocks to the lowest set bit). */
+#ifndef DQV_HEAP_MB
+#define DQV_HEAP_MB 128
+#endif
+
+/* Game thread: runs boot + the whole frame loop (GL context owner, libdq5core caller). */
+#define GAME_THREAD_STACK  (4 * 1024 * 1024)
+
+/* ---- screen (docs 06 §1) -------------------------------------------------------------------------
+ * The game is portrait only. Logical surface = what Screen.width/height report and what every camera
+ * renders into (one FBO); it is presented centred on the 960x544 display. "tablet" layout 408x544. */
+#ifndef DQV_LOGICAL_W
+#define DQV_LOGICAL_W 408
+#endif
+#ifndef DQV_LOGICAL_H
+#define DQV_LOGICAL_H 544
+#endif
+#define DQV_DISPLAY_W 960
+#define DQV_DISPLAY_H 544
+#define DQV_VIEW_X0   ((DQV_DISPLAY_W - DQV_LOGICAL_W) / 2)
+#define DQV_VIEW_Y0   ((DQV_DISPLAY_H - DQV_LOGICAL_H) / 2)
+
+/* Boot parameters of libdq5core (REPORT_JNI_DATA §3.1, §4): language ENGLISH, device info bit0 = PowerVR/SGX. */
+#define DQV_LANG         1
+#define DQV_DEVICE_INFO  1
+
+#endif

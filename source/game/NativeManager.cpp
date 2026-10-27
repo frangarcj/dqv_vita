@@ -1,0 +1,426 @@
+// game/NativeManager.cpp -- OWNER: WP3.  Line-for-line port of NativeManager.cs (see NativeManager.hpp). C# source: re/cs_out/Assembly-CSharp/NativeManager.cs
+//
+// Deviations from the C# (all deliberate):
+//   * `chara.Foo(GetFloat())` on a null slot would NRE in C#; here the operands are consumed and the call skipped.
+//   * per-frame statistics + packet recorder hooks (native/packet_recorder.*) + opcode range guard (an unknown opcode ends the frame and flags `desync`).
+#include "game/NativeManager.hpp"
+
+#include <cstring>
+
+#include "game/BackColor.hpp"
+#include "game/Capture.hpp"
+#include "game/Cleaner.hpp"
+#include "game/Fade.hpp"
+#include "game/Field.hpp"
+#include "game/Global.hpp"
+#include "game/ParticleSystem.hpp"
+#include "game/SceneCamera.hpp"
+#include "game/Sepia.hpp"
+#include "game/Sound.hpp"
+#include "game/Spotlight.hpp"
+#include "game/TouchPad.hpp"
+#include "native/native_bridge.hpp"
+#include "native/packet_recorder.hpp"
+#include "utils/logger.h"
+
+using namespace miniunity;
+
+int NativeManager::m_input[1024];
+int NativeManager::m_output[8192];
+float NativeManager::m_output_float[8192];
+const char* NativeManager::m_string[32];
+int NativeManager::m_input_offset = 0, NativeManager::m_output_offset = 0, NativeManager::m_float_offset = 0;
+int NativeManager::m_camera_mode = 0, NativeManager::m_camera_flag = 0, NativeManager::m_fld_etc = -1;
+bool NativeManager::m_fld_load = false;
+std::list<int> NativeManager::m_anim_list;
+FldObject NativeManager::m_fld;
+Chara* NativeManager::m_chara[40];
+Riseup* NativeManager::m_rise[16];
+MeshChara* NativeManager::m_dssa[40];
+FbxObject* NativeManager::m_model[16];
+NativeManager::FrameStats NativeManager::s_stats;
+static int s_frame = 0;
+
+NativeManager::NativeCmd NativeManager::m_cmd_tbl[NUM_CMDS] = {
+  cmd_fld_load, cmd_fld_color, cmd_fld_alpha, cmd_fld_pos, cmd_fld_rot, cmd_fld_common_anim, cmd_fld_event_anim, cmd_fld_on_off, cmd_fld_etc, cmd_back_color,
+  cmd_fade, cmd_camera, cmd_camera_sub, cmd_chara_load, cmd_chara, cmd_chara_on_off, cmd_chara_shadow, cmd_chara_sleep_pose, cmd_chara_sleep_near, cmd_chara_pose,
+  cmd_rise_icon_load, cmd_rise_icon, cmd_mesh_load, cmd_mesh, cmd_mesh_on_off, cmd_mesh_shader, cmd_mesh_color, cmd_mesh_tex_offset, cmd_mesh_ortho, cmd_field_load,
+  cmd_field, cmd_field_symbol, cmd_field_scale, cmd_fbx_load, cmd_fbx, cmd_map_color_rate, cmd_screen_effect, cmd_se_play, cmd_se_stop, cmd_bgm,
+  cmd_particle
+};
+
+void NativeManager::Init() { NativeCall::GameInit(m_input, m_output, m_output_float, m_string); }
+void NativeManager::ResetNativePacket() { NativeCall::ResetNativePacket(m_input, m_output, m_output_float, m_string); }
+
+void NativeManager::CharaTerm() {
+  for (int i = 0; i < 40; i++)
+    if (m_chara[i]) { m_chara[i]->Release(); delete m_chara[i]; m_chara[i] = nullptr; }
+}
+
+// ---------------------------------------------------------------------------------------------------- commands (02 §C)
+void NativeManager::cmd_fld_load() {
+  int num = GetInt();
+  int num2 = (m_camera_mode = num >> 8);
+  Global::InitCamera(num2 & 1);
+  if (num2 == 2) SceneCamera::SetTargetCamera(false);
+  CharaTerm();
+  std::string text = std::string("map/") + (GetString(num & 0xFF) ? GetString(num & 0xFF) : "");
+  Debug::Log("map_name = [%s] : %d", text.c_str(), num2);
+  if (m_fld_load) m_fld.Term();
+  m_anim_list.clear();
+  m_fld.Load(text);
+  m_fld_load = true;
+  m_fld_etc = -1;
+  if (num2 == 1) m_fld.SetDispScale(6.f, 6.f, 6.f);
+  BackColor::SetColor(m_fld.GetMapEtc().bg_color);
+  Chara::SetSleepNear(0, 0);
+  Chara::SetPriorityShader();
+  Cleaner::Cleaning();
+}
+void NativeManager::cmd_fld_etc() {
+  int num = GetInt();
+  if (btst(num, 1073741824)) Chara::SetPriorityShader(num & 0xFFFF);
+  else if (btst(num, 536870912)) m_fld.FixProblems(num & 0xFFFF);
+  else m_fld_etc = num;
+}
+void NativeManager::cmd_field_load() {
+  int num = GetInt();
+  Debug::Log("cmd_field_load(%d)", num);
+  if (num > 0) {
+    if (m_fld_load) { m_fld_load = false; m_fld.Term(); }
+    if (m_camera_mode != 0) { m_camera_mode = 0; Global::InitCamera(0); }
+    Field::Init();
+  } else {
+    Field::Release();
+  }
+  CharaTerm();
+  Cleaner::Cleaning();
+}
+void NativeManager::cmd_field() {
+  int startX = GetInt(), startY = GetInt(), width = GetInt();
+  int len = GetInt();
+  std::vector<int> array(m_output + m_output_offset, m_output + m_output_offset + len);
+  m_output_offset += len;
+  float x = GetFloat(), y = GetFloat();
+  Field::SetPosition(x, y);
+  Field::SetIndexList(startX, startY, width, array);
+}
+void NativeManager::cmd_field_symbol() {
+  int num = GetInt();
+  if (num < 32768) {
+    float x = GetFloat(), y = GetFloat(), alpha = GetFloat();
+    Field::SetSymbol(num & 0xFF, num >> 8, x, y, alpha);
+    Field::SetSymbolVisible(num & 0xFF, true);
+  } else if (btst(num, 4096)) {
+    float s = GetFloat();
+    Field::SetSymbolScale(num & 0xFF, s);
+    float p = GetFloat();
+    Field::SetSymbolPrio(num & 0xFF, p);
+  } else {
+    Field::SetSymbolVisible(num & 0xFF, btst(num, 16384));
+  }
+}
+void NativeManager::cmd_field_scale() {
+  int num = GetInt();
+  if (num >= 0) { if (m_chara[num]) Field::SetFloatingObject(m_chara[num]->m_chara); }
+  else Field::SetScale(GetFloat());
+}
+void NativeManager::cmd_fld_common_anim() {
+  int num = GetInt();
+  m_fld.SetCommonAnimation(num & 0xFFFF, num >> 16);
+  Debug::Log("SetCommonAnimation(%d) num = %d", num & 0xFFFF, num >> 16);
+  if ((num >> 16) >= 2) m_anim_list.push_back(num & 0xFFFF);
+}
+void NativeManager::cmd_fld_event_anim() {
+  int num = GetInt();
+  if (num < 16384) m_fld.SetEventAnimation(num);
+  else m_fld.SetCameraNo(num & 0x3FFF, 0);
+  Debug::Log("SetEventAnimation(%d) num = %d", num, m_fld.GetEventAnimationNum());
+}
+void NativeManager::cmd_fld_alpha() { int num = GetInt(); m_fld.SetMapObjAlpha(num & 0xFFFF, (num >> 16) & 0xFF, num >> 24); }
+void NativeManager::cmd_fld_pos() { int obj_id = GetInt(); m_fld.SetMapObjPos(obj_id, GetVector3()); }
+void NativeManager::cmd_fld_rot() {
+  int obj_id = GetInt();
+  Vector3 rot; rot.x = GetFloat(); rot.y = GetFloat(); rot.z = 0.f;
+  m_fld.SetMapObjRot(obj_id, rot);
+}
+void NativeManager::cmd_fld_on_off() { int num = GetInt(); m_fld.SetMapObjOnOff(num & 0xFFFF, num >> 16); }
+void NativeManager::cmd_fld_color() { m_fld.calculateExecSepia(); }
+
+void NativeManager::cmd_chara_load() {
+  int num = GetInt(), num2 = GetInt();
+  if (num2 >= 0) {
+    Chara* chara = new Chara(num2);
+    if (btst(num2, 4096)) { chara->m_billboard_request = false; chara->SetFieldMode(); chara->SetVisible(false); }
+    if (m_chara[num]) { m_chara[num]->Release(); delete m_chara[num]; }
+    m_chara[num] = chara;
+  } else if (m_chara[num]) {
+    m_chara[num]->Release(); delete m_chara[num]; m_chara[num] = nullptr;
+  }
+}
+void NativeManager::cmd_chara() {
+  int num = GetInt();
+  Chara* chara = m_chara[num & 0xFF];
+  if (btst(num, 2048)) { float s = GetFloat(); if (chara) chara->SetScale(s); }
+  if (btst(num, 4096)) {
+    Color c; c.r = GetFloat(); c.g = GetFloat(); c.b = GetFloat(); c.a = GetFloat();
+    if (chara) chara->SetColor(c);
+  }
+  if (btst(num, 8192)) {
+    Vector3 v = GetVector3();
+    if (chara) { chara->SetPosition(v); chara->m_billboard_request = true; }
+  }
+  if (btst(num, 16384)) { int n2 = GetInt(); if (chara) chara->SetPattern(n2 & 0xFF, n2 >> 8); }
+  if (btst(num, 32768)) { Vector3 v = GetVector3(); if (chara) chara->SetFieldPosition(v); }
+}
+void NativeManager::cmd_chara_on_off() {
+  int slot = GetInt(); int vis = GetInt();
+  if (m_chara[slot]) m_chara[slot]->SetVisible(vis != 0);
+}
+void NativeManager::cmd_chara_shadow() {
+  int num = GetInt();
+  Chara* chara = m_chara[num & 0xFF];
+  if (btst(num, 768)) { if (chara) chara->SetShadowVisible(btst(num, 256)); }
+  if (btst(num, 3072)) { if (chara) chara->SetSeparateShadow(btst(num, 1024)); }
+  if (btst(num, 4096)) { Vector3 v = GetVector3(); if (chara) chara->SetShadowPosition(v); }
+  if (btst(num, 8192)) { float a = GetFloat(); if (chara) chara->SetShadowAlpha(a); }
+  if (btst(num, 16384)) { Vector3 v = GetVector3(); if (chara) chara->SetFieldShadowPosition(v); }
+}
+void NativeManager::cmd_chara_sleep_pose() {
+  int num = GetInt();
+  Chara* chara = m_chara[num & 0xFF];
+  if (btst(num, 768)) { if (chara) chara->SetSleepPose(btst(num, 256)); }
+  if (btst(num, 1024)) { if (chara) chara->SetSleepDir(num >> 12); }
+}
+void NativeManager::cmd_chara_sleep_near() { int a = GetInt(); int b = GetInt(); Chara::SetSleepNear(a, b); }
+void NativeManager::cmd_chara_pose() { int num = GetInt(); if (m_chara[num & 0xFF]) m_chara[num & 0xFF]->SetTexture(num >> 8); }
+
+void NativeManager::cmd_fbx_load() {
+  int num = GetInt(), num2 = GetInt();
+  Debug::Log("cmd_fbx_load(%d) : %d", num, num2);
+  if (num2 >= 0) {
+    if (m_model[num]) { m_model[num]->Release(); delete m_model[num]; }
+    m_model[num] = new FbxObject(num2);
+    m_model[num]->SetRotation(Vector3(0.f, 180.f, 0.f));
+  } else if (m_model[num]) {
+    m_model[num]->Release(); delete m_model[num]; m_model[num] = nullptr;
+  }
+}
+void NativeManager::cmd_fbx() {
+  int num = GetInt();
+  FbxObject* f = m_model[num & 0xFF];
+  if (btst(num, 768)) { if (f) f->SetVisible(btst(num, 256)); }
+  if (btst(num, 2048)) { Vector3 v = GetVector3(); if (f) f->SetScale(v); }
+  if (btst(num, 4096)) { Color c; c.r = GetFloat(); c.g = GetFloat(); c.b = GetFloat(); c.a = GetFloat(); if (f) f->SetColor(c); }
+  if (btst(num, 8192)) { Vector3 v = GetVector3(); if (f) f->SetPosition(v); }
+  if (btst(num, 16384)) { Vector3 v = GetVector3(); if (f) f->SetRotation(v); }
+  if (btst(num, 32768)) { int seq = GetInt(); if (f) f->PlayAnimation(seq); m_anim_list.push_back((num & 0xFF) | 0x1000); }
+}
+void NativeManager::cmd_rise_icon_load() {
+  int num = GetInt(), num2 = GetInt();
+  if (num < 16) {
+    if (num2 >= 0) { if (m_rise[num]) { m_rise[num]->Release(); delete m_rise[num]; } m_rise[num] = new Riseup(num2); }
+    else if (m_rise[num]) { m_rise[num]->Release(); delete m_rise[num]; m_rise[num] = nullptr; }
+  }
+  if (num >= 15) TouchPad::SetPadBlink(num2 >= 0);
+}
+void NativeManager::cmd_rise_icon() {
+  Riseup* r = m_rise[GetInt()];
+  Vector3 p = GetVector3();
+  float a = GetFloat();
+  if (r) { r->SetPosition(p); if (r->m_material) r->m_material->color = Color(1.f, 1.f, 1.f, a); r->m_billboard_request = true; }
+}
+void NativeManager::cmd_mesh_load() {
+  int num = GetInt(), num2 = GetInt();
+  if (num2 >= 0) {
+    if (m_dssa[num]) { m_dssa[num]->Release(); delete m_dssa[num]; }
+    m_dssa[num] = new MeshChara(num2, num2 < 1000 ? 1 : 3);
+    if (m_dssa[num]->m_material) m_dssa[num]->m_material->color = Color(1.f, 1.f, 1.f, 1.f);
+  } else if (m_dssa[num]) {
+    m_dssa[num]->Release(); delete m_dssa[num]; m_dssa[num] = nullptr;
+  }
+}
+void NativeManager::cmd_mesh() {
+  MeshChara* mc = m_dssa[GetInt()];
+  Vector3 pos = GetVector3();
+  int n = GetInt();
+  std::vector<Vector3> vtx(n); std::vector<Vector2> uv(n); std::vector<Color32> col(n);
+  Color32 color(255, 255, 255, 255);
+  for (int i = 0; i < n; i++) {
+    uv[i].x = GetFloat(); uv[i].y = GetFloat();
+    vtx[i].x = GetFloat(); vtx[i].y = GetFloat(); vtx[i].z = GetFloat();
+    if ((i & 3) == 0) color.a = (uint8_t)GetInt();
+    col[i] = color;
+  }
+  int ni = n * 6 / 4;
+  std::vector<int> tri(m_output + m_output_offset, m_output + m_output_offset + ni);
+  m_output_offset += ni;
+  if (mc) {
+    mc->SetPosition(pos);
+    Mesh* mesh = mc->m_mesh2;
+    if (mesh) { mesh->Clear(); mesh->vertices = vtx; mesh->uv = uv; mesh->colors32 = col; mesh->SetTriangles(tri); }
+    // TODO(WP5a): swap m_mesh2 / m_meshFilter.mesh like the C# does (double buffering)
+    mc->SetVisible(true);
+  }
+}
+void NativeManager::cmd_mesh_on_off() { int slot = GetInt(); int vis = GetInt(); if (m_dssa[slot]) m_dssa[slot]->SetVisible(vis != 0); }
+void NativeManager::cmd_mesh_shader() { int num = GetInt(); if (m_dssa[num & 0xFF]) m_dssa[num & 0xFF]->SetShader(num >> 8); }
+void NativeManager::cmd_mesh_color() {
+  MeshChara* mc = m_dssa[GetInt()];
+  Color c; c.r = GetFloat(); c.g = GetFloat(); c.b = GetFloat(); c.a = 1.f;
+  if (mc) mc->SetColor(c);
+}
+void NativeManager::cmd_mesh_tex_offset() {
+  float u = GetFloat(), v = GetFloat();
+  int slot = GetInt();
+  if (m_dssa[slot]) m_dssa[slot]->SetTextureOffset(u, v);
+}
+void NativeManager::cmd_mesh_ortho() {
+  int slot = GetInt();
+  if (m_dssa[slot] && m_dssa[slot]->m_chara) m_dssa[slot]->m_chara->layer = 11;
+}
+void NativeManager::cmd_camera() {
+  int a = GetInt();
+  if (btst(a, 1)) SceneCamera::SetPosition(GetVector3());
+  if (btst(a, 2)) SceneCamera::SetTarget(GetVector3());
+  if (btst(a, 4)) SceneCamera::SetAngleDeg(GetVector3());
+  m_camera_flag = 1;
+}
+void NativeManager::cmd_camera_sub() {
+  int a = GetInt();
+  if (btst(a, 1)) SceneCamera::SetNear(GetFloat());
+  if (btst(a, 2)) SceneCamera::SetFar(GetFloat());
+  if (btst(a, 4)) SceneCamera::SetFOV2(GetFloat());
+  if (btst(a, 16)) SceneCamera::SetYOffset(GetFloat());
+  if (btst(a, 32)) SceneCamera::SetLookDownAdjust(GetFloat());
+  if (btst(a, 128)) SceneCamera::SetTargetCamera(false);
+}
+void NativeManager::cmd_fade() {
+  int num = GetInt();
+  Fade::SetLayer(btst(num, 16384) ? 1 : 0);
+  int frames = num & 0x7FF;
+  if (btst(num, 4096)) {
+    if (btst(num, 2048)) { Color c; c.r = GetFloat(); c.g = GetFloat(); c.b = GetFloat(); c.a = 1.f; Fade::SetFadeOutColor(frames, c); }
+    else if (btst(num, 8192)) Fade::SetFadeOutWhite(frames);
+    else Fade::SetFadeOutBlack(frames);
+  } else {
+    Fade::SetFadeIn(frames);
+  }
+}
+void NativeManager::cmd_map_color_rate() {
+  Color c; c.r = GetFloat(); c.g = GetFloat(); c.b = GetFloat(); c.a = 1.f;
+  if (m_fld_load) m_fld.SetMaterialColor(c); else Field::SetColor(c);
+}
+void NativeManager::cmd_back_color() {
+  Color up, down;
+  up.r = GetFloat(); up.g = GetFloat(); up.b = GetFloat(); up.a = 1.f;
+  down.r = GetFloat(); down.g = GetFloat(); down.b = GetFloat(); down.a = 1.f;
+  BackColor::SetColor(up, down);
+}
+void NativeManager::cmd_screen_effect() {
+  Debug::Log("cmd_screen_effect()");
+  int v = GetInt();
+  // Capture.ScreenEffect(v) also reads floats via GetFloatEx for the spotlight effect (Capture.cs:100-111): consumed here so the float
+  // stream stays aligned even though Capture is a stub. WP6 moves this into Capture::ScreenEffect.
+  if ((v & 0xFF) == 7 && !(v & 0x8000)) {
+    if (v & 0x100) { float x = GetFloatEx(), y = GetFloatEx(), z = GetFloatEx(); Spotlight::Create((v & 0x800) != 0, x, y, z); }
+    if (v & 0x200) { float a = GetFloatEx(), b = GetFloatEx(), c = GetFloatEx(), d = GetFloatEx(); Spotlight::SetSideColor(a, b, c, d); }
+    if (v & 0x400) { float a = GetFloatEx(), b = GetFloatEx(), c = GetFloatEx(), d = GetFloatEx(); Spotlight::SetLightColor(a, b, c, d); }
+    Spotlight::SetSize((v >> 16) & 0xFFFF);
+    Spotlight::SetVisible((v & 0x1000) != 0);
+    return;
+  }
+  Capture::ScreenEffect(v);
+}
+void NativeManager::cmd_se_play() { Sound::PlaySE(GetInt()); }
+void NativeManager::cmd_se_stop() { Sound::StopSE(GetInt()); }
+void NativeManager::cmd_bgm() { int num = GetInt(); if (num < 16384) Sound::PlayBGM(num); else Sound::StopBGM(num & 0x3FFF); }
+void NativeManager::cmd_particle() { int num = GetInt(); ParticleSystem::s_funcs[num & 0xFF](num); }
+
+void NativeManager::ReleaseStage() {
+  if (m_fld_load) { m_fld_load = false; m_fld.Term(); }
+  CharaTerm();
+  Cleaner::Cleaning();
+}
+
+// ---------------------------------------------------------------------------------------------------- the frame (01 §1.2)
+void NativeManager::Update() { Update(TouchPad::m_press, TouchPad::m_toggle); }
+
+void NativeManager::Update(int padPress, int padToggle) {
+  m_input_offset = 0;
+  if (m_camera_flag > 0) {
+    m_camera_flag = 0;
+    SetInt(0);
+    SetInt((int)(SceneCamera::s_camera_pos.x * 4096.f));
+    SetInt((int)(SceneCamera::s_camera_pos.y * 4096.f));
+    SetInt((int)(SceneCamera::s_camera_pos.z * -4096.f));
+  }
+  if (m_fld_load) {
+    std::vector<int> ended;
+    for (int item : m_anim_list) {
+      bool flag = false;
+      if (item < 4096) { if (m_fld.IsCommonAnimationEnd(item) != 0) flag = true; }
+      else if (m_model[item & 0xFF]) flag = m_model[item & 0xFF]->IsEndAnimation();
+      if (flag) { ended.push_back(item); SetInt(1); SetInt(item); }
+    }
+    for (int item : ended) m_anim_list.remove(item);
+  }
+  SetInt(-1);
+  const int nIn = m_input_offset;
+  PacketRecorder::PrepareFrame(m_output, 8192, m_output_float, 8192);
+  m_output[0] = Global::Flag;
+  const int flagIn = Global::Flag;
+
+  NativeCall::GameUpdate(padPress, padToggle);
+
+  m_output_offset = 0; m_float_offset = 0; m_input_offset = 0;
+  s_stats = FrameStats();
+  s_stats.frame = s_frame;
+  Global::Flag = GetInt();
+  s_stats.flagOut = Global::Flag;
+  for (int i = 0; i < 24; i++)
+    if (m_dssa[i]) m_dssa[i]->SetVisible(false);
+  while (true) {
+    int op = GetInt();
+    if (op < 0) break;
+    if (op >= NUM_CMDS || m_output_offset > 8000) {
+      l_error("NativeManager: bad opcode %d at out[%d] (frame %d) - packet stream desynchronised", op, m_output_offset - 1, s_frame);
+      s_stats.desync = true;
+      break;
+    }
+    s_stats.cmdCount[op]++; s_stats.nCmds++;
+    m_cmd_tbl[op]();
+  }
+  s_stats.nInts = m_output_offset; s_stats.nFloats = m_float_offset;
+
+  if (PacketRecorder::Enabled()) {
+    PacketRecorder::FrameView fv = {};
+    fv.frame = s_frame; fv.padPress = padPress; fv.padToggle = padToggle; fv.flagIn = flagIn;
+    fv.in = m_input; fv.nIn = nIn;
+    fv.out = m_output; fv.nOut = PacketRecorder::UsedInts(m_output, 8192);
+    fv.outF = m_output_float; fv.nOutF = PacketRecorder::UsedFloats(m_output_float, 8192);
+    fv.str0 = m_string[0];
+    extern short* dqv_menu_unity_buffer(); extern short* dqv_menu_native_buffer();
+    fv.menuUnity = dqv_menu_unity_buffer(); fv.nMenuUnity = 128;
+    short* nb = dqv_menu_native_buffer(); fv.menuNative = nb; fv.nMenuNative = nb[64] > 65 && nb[64] <= 2048 ? nb[64] : 65;
+    PacketRecorder::Record(fv);
+  }
+  s_frame++;
+
+  if (m_camera_flag > 0) {
+    SceneCamera::Update();
+    Chara::UpdateBillboardShadows();
+    for (Chara* c : m_chara) if (c) c->SetBillboard();
+    for (Riseup* r : m_rise) if (r) r->SetBillboard();
+  } else {
+    for (Chara* c : m_chara) if (c && c->m_billboard_request) c->SetBillboard();
+    for (Riseup* r : m_rise) if (r && r->m_billboard_request) r->SetBillboard();
+  }
+  for (int n = 0; n < 24; n++)
+    if (m_dssa[n]) m_dssa[n]->SetBillboard();
+  if (m_fld_load) {
+    m_fld.Update();
+    // m_fld_etc == 0: attach chara[0] to map object 38 (NativeManager.cs:840-865) -> TODO(WP5b) once FldObject exists
+  }
+  if (Sound::s_bgmState != 0) Sound::SystemUpdate();
+}
