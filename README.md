@@ -11,10 +11,12 @@ Status (Vita3K): loads the 7 libs, runs ctors + all JNI_OnLoad, runs UnityPlayer
 (`java.c`: nativeFile(apk), nativeFile(obb), initJni, ..., nativeResume) and then `nativeRender()` on the 16 MiB
 "UnityMain" thread (`unity_boot.c`). `nativeRender #0` boots Mono (mono_jit_init, mscorlib/System/UnityEngine
 from base.apk), creates the EGL/GLES2 context through vitaGL and compiles Unity's built-in shaders;
-then the managed side runs (Boot.cs, MainLoop, level0/sharedassets from the OBB, map ev17 = opening event) and
-Unity renders the opening castle scene at ~30 fps in Vita3K (re/screens/mono_first_frame_castle.jpg).
-Portrait game: 306x544 surface centred in 960x544 (nativeResize must be repeated after the first frames).
-Known gaps: UI/title text not seen yet, audio untested, touch/pad untested in-game, shader cache not shipped.
+then the managed side runs: Boot.cs logos (Square Enix), level0 and the shared assets from the OBB, the native
+game (dq5core) and the title screen "Dragon Quest V - Hand of the Heavenly Bride / Tap to Start", followed by the
+main menu (re/screens/mono_title_tap_to_start.jpg, mono_title_menu.jpg). ~34 ms/frame (29.5 fps) in Vita3K,
+dq5core GameUpdate once per frame. Portrait game: 408x544 surface centred in 960x544 (nativeResize must be
+repeated after the first frames). Known gaps: audio untested, touch/pad only tested with scripted taps, shader
+cache not shipped (first-run compile hitches).
 
 ## Debugging notes
 - `tools/br.sh [secs] [shots]`: build + run in Vita3K; `tools/sym.py 0x81xxxxxx`: map eboot addresses of Vita3K
@@ -25,7 +27,12 @@ Known gaps: UI/title text not seen yet, audio untested, touch/pad untested in-ga
 - Heap: 336 MiB newlib heap made RWX at boot (`main.c`), mmap == memalign (`reimpl/mem.c`).
 - GL: `reimpl/egl.c` wraps the vitaGL calls that need game-rectangle offsets / sanitising (uniform locations are
   small ids, glGetString is curated, ES3 contexts are refused so Unity uses its ES2 path).
-- CMake: `-DDQV_TRACE_IO=ON` logs fread/fseek/inflate.
+- CMake debug options (all OFF by default): `DQV_TRACE_IO` (fread/fseek/inflate), `DQV_TRACE_GL` (per-draw, uniform,
+  texture, attribute traces + shader dumps to ux0:data/dqv/shaders), `DQV_SHOTS` (guest-requested Vita3K screenshots
+  at fixed frames), `DQV_AUTOTAP` (a centre tap every 6 s to pass Tap-to-Start). Experiments: -DDQV_DBG_UVTEX/UVPOS,
+  DQV_HIGHP_UNIFORMS, DQV_RGB_EXPAND (none needed).
+- The vitaGL attribute-gap bug: Unity binds attribute indices {0 vertex,1 colour,2 normal,3 uv0,...}; vitaGL returns
+  zeros for attributes after a gap, so egl.c remaps them per program to contiguous indices (apply_attribs).
 
 ## Build
 

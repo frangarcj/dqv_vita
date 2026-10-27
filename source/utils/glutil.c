@@ -99,8 +99,9 @@ void glShaderSource_soloader(GLuint shader, GLsizei count,
     }
     str[total_length] = '\0';
 
-    /* Unity declares most uniforms lowp/mediump (_Color, _MainTex_ST, ...). In vitaGL/Vita3K these half/fixed
-     * precision uniforms read back as 0 (logo: UV constant 0, colour black; terrain flat). Make every uniform highp. */
+    /* optional (-DDQV_HIGHP_UNIFORMS): Unity declares most uniforms lowp/mediump; make them highp. Turned out not to
+     * be needed (the black logo / flat terrain was the vertex attribute gap bug). */
+#ifdef DQV_HIGHP_UNIFORMS
     {
         static const char *const quals[] = { "uniform lowp ", "uniform mediump " };
         static const char hp[] = "uniform highp ";
@@ -115,6 +116,7 @@ void glShaderSource_soloader(GLuint shader, GLsizei count,
         }
         total_length = strlen(str);
     }
+#endif
 #ifdef DQV_DBG_UVPOS
     {   /* debug: feed the UV varying from the vertex position instead of the texcoord attribute */
         static const char needle[] = "_glesMultiTexCoord0.xy";

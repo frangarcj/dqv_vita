@@ -716,7 +716,8 @@ void glBindTexture_soloader(GLenum target, GLuint tex) {
     if (TRACE_FRAME()) l_debug("  bindTexture(0x%x, %u)", target, tex);
     glBindTexture(target, tex);
 }
-/* GL_RGB / GL_UNSIGNED_BYTE (24 bit) textures sample as black here (logo, ...): expand to RGBA8888 on upload. */
+/* optional (-DDQV_RGB_EXPAND): expand GL_RGB / GL_UNSIGNED_BYTE (24 bit) uploads to RGBA8888. Not needed: the earlier
+ * "black logo" was the vertex attribute gap bug (see glBindAttribLocation_soloader). */
 static uint8_t *rgb8_to_rgba8(const uint8_t *src, int w, int h) {
     uint8_t *dst = malloc((size_t)w * h * 4);
     if (!dst) return NULL;
@@ -728,7 +729,7 @@ static uint8_t *rgb8_to_rgba8(const uint8_t *src, int w, int h) {
 
 void glTexImage2D_soloader(GLenum target, GLint level, GLint ifmt, GLsizei w, GLsizei h, GLint border, GLenum fmt, GLenum type, const void *px) {
     if (TRACE_TEX()) l_debug("texImage2D(tex %u lvl %d ifmt=0x%x %dx%d fmt=0x%x type=0x%x data=%p)", g_tex2d, level, ifmt, w, h, fmt, type, px);
-#ifndef DQV_NO_RGB_EXPAND
+#ifdef DQV_RGB_EXPAND
     if (fmt == GL_RGB && type == GL_UNSIGNED_BYTE && px && w > 0 && h > 0) {
         uint8_t *t = rgb8_to_rgba8(px, w, h);
         if (t) { glTexImage2D(target, level, GL_RGBA, w, h, border, GL_RGBA, GL_UNSIGNED_BYTE, t); free(t); return; }
