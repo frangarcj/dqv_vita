@@ -131,7 +131,7 @@ const es: Dict = {
 };
 const DICTS: Record<string, Dict> = { en, es };
 let cur = "en";
-try { const s = localStorage.getItem("dqv-ui-lang"); cur = s && DICTS[s] ? s : navigator.language.toLowerCase().startsWith("es") ? "es" : "en"; } catch { /* no storage */ }
+try { const s = localStorage.getItem("dqv-ui-lang"); cur = s && DICTS[s] ? s : "en"; /* English by default; Spanish only if picked (remembered) */ } catch { /* no storage */ }
 
 export const uiLang = () => cur;
 export function setUiLang(l: string) { cur = l; try { localStorage.setItem("dqv-ui-lang", l); } catch { /* ignore */ } apply(); }
