@@ -8,6 +8,7 @@
 #include "config.h"
 #include "game/DemoOverlay.hpp"
 #include "game/FldTest.hpp"
+#include "game/FieldTest.hpp"
 #include "game/CharaTest.hpp"
 #include "game/Levels.hpp"
 #include "game/Sound.hpp"
@@ -41,6 +42,7 @@ int dqv_game_run() {
 
   Engine::SetLevelBuilder(Levels::Build);
   if (CharaTest::Requested()) CharaTest::Create();   // WP5a dev aid: ux0:data/dqv/charatest<slot>.on -> billboard sprite test scene
+  else if (FieldTest::Requested()) { FieldTest::Create(); DemoOverlay::Create(); Levels::Build("mainData"); }   // WP5c dev aid: ux0:data/dqv/fieldtest<slot>.on -> world-map viewer on top of the normal boot
   else if (FldTest::Requested()) FldTest::Create();       // WP5b dev aid: ux0:data/dqv/fldtest<slot>.on -> field-map viewer instead of the title
   else { DemoOverlay::Create();
   Levels::Build("mainData"); }                       // scene 0: Main Camera + Boot

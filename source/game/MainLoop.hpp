@@ -6,6 +6,7 @@ using namespace miniunity;
 class MainLoop : public Component {
 public:
   static Camera* m_camera;
+  static bool s_ready;                      // set when the native boot in StartCo is finished (dev aids wait for it)
   bool HasCoStart() const override { return true; }
   Coroutine StartCo() override;             // IEnumerator Start()
   void Update() override;                   // NativeManager.Update() unless FLAG_PAUSE|FLAG_CLEANER

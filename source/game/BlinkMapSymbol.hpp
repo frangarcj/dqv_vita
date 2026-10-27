@@ -1,4 +1,4 @@
-// game/BlinkMapSymbol.hpp -- OWNER: WP5c (written by WP4 because the ShopMap screen needs it).  Port of BlinkMapSymbol.cs: blinking red squares on the mini town map.
+// game/BlinkMapSymbol.hpp -- OWNER: WP5c.  Port of BlinkMapSymbol.cs: red blinking squares on the small city map (MenuPortItemTable ICityMap, table code 3).
 #pragma once
 #include "game/MenuPort.hpp"
 #include "game/MeshMaker.hpp"
@@ -8,10 +8,8 @@ using namespace miniunity;
 class BlinkMapSymbol : public Component {
 public:
   void SetParameter(MenuPort::Param prm);
-  void OnDestroy() override { m_uol.Destroy(); }
+  void OnDestroy() override;
   void Update() override;
 private:
-  UnityOBJList m_uol;
-  float m_blinkRate = 0.5f;
-  Material* m_mat = nullptr;
+  UnityOBJList m_uol; float m_blinkRate = 0.5f; Material* m_mat = nullptr;
 };
