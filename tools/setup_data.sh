@@ -51,4 +51,7 @@ echo "[3] main.obb ($MODE)"
 if [ -e "$ROOT/main.obb" ] && [ ! -L "$ROOT/main.obb" ] && [ "$MODE" = link ]; then echo "    (already a real file, kept)"; else put "$OBB" "$ROOT/main.obb"; fi
 echo "[4] pack/ ($MODE)"; put "$PACK" "$ROOT/pack"
 
+echo "[5] cg/ (precompiled vitaGL program blobs of the CG shaders: GRAY/SEPIA; the game recompiles them with libshacccg if missing)"
+mkdir -p "$ROOT/cg"; cp -f "$(dirname "$0")"/../extras/cg/*.bin "$ROOT/cg/" 2>/dev/null || true
+
 ls -la "$ROOT" "$ROOT/lib" | head -40

@@ -206,7 +206,7 @@ static void RenderCamera(Camera* cam) {
     Texture* tex = it.mat->mainTexture ? it.mat->mainTexture : it.fontTex;
     dc.texture = tex ? tex->GetNativeTextureID() : 0;
     dc.tint = it.mat->color;
-    dc.brightness = 1.f;
+    dc.brightness = it.mat->HasProperty("_Brightness") ? it.mat->GetFloat("_Brightness") : 1.f;
     dc.stScale = it.mat->mainTextureScale; dc.stOffset = it.mat->mainTextureOffset;
     dc.positions = m->vertices.data(); dc.vertexCount = (int)nv;
     dc.uvs = m->uv.size() == nv ? m->uv.data() : nullptr;
