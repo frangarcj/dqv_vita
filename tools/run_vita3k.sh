@@ -40,10 +40,15 @@ fi
 rm -f "$FS/ux0/data/dqv/dqvn$SLOT.log"
 
 SHOTDIR="$V3K/portable/screenshots/$APPTITLE"
+rm -f "$SHOTDIR"/dqvn${SLOT}_* 2>/dev/null     # only this slot's old shots
 # frames at which the app asks the emulator for a screenshot (see game/GameLoop.cpp); SHOT_FRAMES env or 2nd argument (comma list of FRAME NUMBERS)
 printf 'shot_frames=%s\n' "$SHOTS" > "$FS/ux0/data/dqv/dqvn$SLOT.cfg"
 # extra cfg lines (e.g. CFG_EXTRA='audiotest=1\nconfirm=circle') and an input script (INPUT_SCRIPT=path; see platform/vita_input.cpp) for headless runs
 [ -n "${CFG_EXTRA:-}" ] && printf '%b\n' "$CFG_EXTRA" >> "$FS/ux0/data/dqv/dqvn$SLOT.cfg"
+rm -f "$FS/ux0/data/dqv/trace$SLOT.on" "$FS/ux0/data/dqv/replay$SLOT.on"
+# TRACE=<frames>: record packets of this run (ux0:data/dqv/trace<slot>/, copied to build/trace/; check with tools/pktcheck.py).  REPLAY=1: replay the trace of the previous TRACE run (no GameUpdate)
+[ -n "${TRACE:-}" ] && { rm -rf "$FS/ux0/data/dqv/trace$SLOT"; echo "$TRACE" > "$FS/ux0/data/dqv/trace$SLOT.on"; }
+[ -n "${REPLAY:-}" ] && printf 'quit=1\n' > "$FS/ux0/data/dqv/replay$SLOT.on"
 rm -f "$FS/ux0/data/dqv/input_script$SLOT.txt"
 [ -n "${INPUT_SCRIPT:-}" ] && cp "$INPUT_SCRIPT" "$FS/ux0/data/dqv/input_script$SLOT.txt"
 START_TS=$(date +%s)
@@ -62,6 +67,7 @@ grep -v "^\[mvk" "$HERE/build/vita3k-stdout.log" > "$HERE/build/vita3k-run.log" 
 cp "$FS/ux0/data/dqv/dqvn$SLOT.log" "$HERE/build/dqvn.log" 2>/dev/null
 rm -rf "$HERE/build/shots"; mkdir -p "$HERE/build/shots"
 cp "$SHOTDIR"/dqvn${SLOT}_* "$HERE/build/shots/" 2>/dev/null
+if [ -n "${TRACE:-}" ] && [ -d "$FS/ux0/data/dqv/trace$SLOT" ]; then rm -rf "$HERE/build/trace"; cp -R "$FS/ux0/data/dqv/trace$SLOT" "$HERE/build/trace"; echo "trace: $HERE/build/trace ($(ls "$HERE/build/trace" | wc -l) frames)"; fi
 echo "vita3k log: $HERE/build/vita3k-run.log ($(wc -l < "$HERE/build/vita3k-run.log" 2>/dev/null) lines)"
 echo "our log:    $HERE/build/dqvn.log ($(wc -l < "$HERE/build/dqvn.log" 2>/dev/null) lines)"
 echo "shots:"; ls -1 "$HERE/build/shots"

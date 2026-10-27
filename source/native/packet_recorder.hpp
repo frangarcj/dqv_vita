@@ -1,7 +1,7 @@
 /*
  * packet_recorder.hpp -- trace of everything libdq5core exchanges with the host, one file per frame (WP3, docs 05 §3 item 6).
  *
- * Enabled when the file  ux0:data/dqv/trace.on  exists.  Writes  ux0:data/dqv/trace/NNNN.pkt  for the first MAX_FRAMES frames.
+ * Enabled when the file  ux0:data/dqv/trace<slot>.on  exists.  Writes  ux0:data/dqv/trace<slot>/NNNN.pkt  for the first MAX_FRAMES frames.
  * The idea: UI / scene packages can be developed and regression-tested with `--replay` (feeds the recorded frames into
  * NativeManager::Update without libdq5core; TODO) on the Vita or a host build.
  *

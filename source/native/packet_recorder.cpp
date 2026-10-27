@@ -1,6 +1,7 @@
 #include "native/packet_recorder.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include "config.h"
 #include "utils/logger.h"
@@ -9,11 +10,12 @@
 namespace PacketRecorder {
 
 static bool g_enabled;
-static constexpr int MAX_FRAMES = 600;
+static int MAX_FRAMES = 600;      // trace.on may contain a frame count (`frames=3000` or just `3000`)
 
 bool Init() {
-  g_enabled = file_exists(DATA_PATH "trace.on");
-  if (g_enabled) { file_mkpath(TRACE_PATH, 0777); l_info("packet recorder ON (%s, first %d frames)", TRACE_PATH, MAX_FRAMES); }
+  g_enabled = file_exists(TRACE_ON_PATH);
+  if (g_enabled) {
+    if (FILE* f = fopen(TRACE_ON_PATH, "r")) { char b[64] = {}; if (fgets(b, sizeof(b), f)) { const char* p = strchr(b, '=') ? strchr(b, '=') + 1 : b; int n = atoi(p); if (n > 0) MAX_FRAMES = n; } fclose(f); } file_mkpath(TRACE_PATH, 0777); l_info("packet recorder ON (%s, first %d frames)", TRACE_PATH, MAX_FRAMES); }
   return g_enabled;
 }
 bool Enabled() { return g_enabled; }

@@ -21,6 +21,7 @@
 #include "game/TouchPad.hpp"
 #include "native/native_bridge.hpp"
 #include "native/packet_recorder.hpp"
+#include "native/packet_replay.hpp"
 #include "utils/logger.h"
 
 using namespace miniunity;
@@ -390,7 +391,19 @@ void NativeManager::Update(int padPress, int padToggle) {
   m_output[0] = Global::Flag;
   const int flagIn = Global::Flag;
 
-  NativeCall::GameUpdate(padPress, padToggle);
+  if (PacketReplay::Active()) {
+    // --replay: the recorded frame replaces the native side (out[], outF[], m_string[0] and the MenuPort native->host mailbox)
+    static char s_replayStr[256];
+    extern short* dqv_menu_native_buffer();
+    if (PacketReplay::LoadFrame(s_frame, m_output, m_output_float, s_replayStr, sizeof(s_replayStr), dqv_menu_native_buffer())) {
+      m_string[0] = s_replayStr[0] ? s_replayStr : nullptr;
+    } else {
+      m_output[0] = Global::Flag; m_output[1] = -1;                               // end of trace: empty frames
+      static bool s_ended; if (!s_ended) { s_ended = true; l_info("PacketReplay: end of trace after %d frames", PacketReplay::FramesPlayed()); if (PacketReplay::QuitAtEnd()) Application::Quit(); }
+    }
+  } else {
+    NativeCall::GameUpdate(padPress, padToggle);
+  }
 
   m_output_offset = 0; m_float_offset = 0; m_input_offset = 0;
   s_stats = FrameStats();
@@ -412,7 +425,7 @@ void NativeManager::Update(int padPress, int padToggle) {
   }
   s_stats.nInts = m_output_offset; s_stats.nFloats = m_float_offset;
 
-  if (PacketRecorder::Enabled()) {
+  if (PacketRecorder::Enabled() && !PacketReplay::Active()) {
     PacketRecorder::FrameView fv = {};
     fv.frame = s_frame; fv.padPress = padPress; fv.padToggle = padToggle; fv.flagIn = flagIn;
     fv.in = m_input; fv.nIn = nIn;

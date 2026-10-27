@@ -57,7 +57,7 @@ Coroutine MainLoop::StartCo() {
 
 static unsigned s_loggedFrames;
 static bool s_firstUpdate = true;
-static int s_prevFlag = -1;
+static int s_prevFlag = -1, s_prevPress = -1, s_prevToggle = -1;
 static bool s_opSeen[NativeManager::NUM_CMDS];
 
 void MainLoop::Update() {
@@ -71,6 +71,11 @@ void MainLoop::Update() {
   if (st.flagOut != s_prevFlag) { l_info("STATE f%d: Global.Flag %05x -> %05x", st.frame, s_prevFlag < 0 ? 0 : s_prevFlag, st.flagOut); s_prevFlag = st.flagOut; }
   for (int i = 0; i < NativeManager::NUM_CMDS; i++)
     if (st.cmdCount[i] && !s_opSeen[i]) { s_opSeen[i] = true; l_info("STATE f%d: first op%d (%s)", st.frame, i, NativeManager::OpName(i)); }
+
+  if (TouchPad::m_press != s_prevPress || TouchPad::m_toggle != s_prevToggle) {
+    l_info("STATE f%d: pad press/toggle %03x/%03x", st.frame, TouchPad::m_press, TouchPad::m_toggle);
+    s_prevPress = TouchPad::m_press; s_prevToggle = TouchPad::m_toggle;
+  }
 
   // ---- packet dumper: one line per frame (first 120 frames, then every command frame and every 30th) ----
   bool log = st.frame < 120 || st.nCmds > 0 || (st.frame % 30) == 0 || st.desync;

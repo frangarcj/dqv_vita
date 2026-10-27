@@ -30,7 +30,9 @@
 #define DQVN_STR(x) DQVN_STR2(x)
 #define DQVN_SLOT_STR    DQVN_STR(DQVN_SLOT)
 #define SAVE_PATH        DATA_PATH "saves" DQVN_SLOT_STR "/"
-#define TRACE_PATH       DATA_PATH "trace/"
+#define TRACE_PATH       DATA_PATH "trace" DQVN_SLOT_STR "/"      /* per slot: several worktrees record/replay side by side */
+#define TRACE_ON_PATH    DATA_PATH "trace" DQVN_SLOT_STR ".on"     /* create it to record (content: optional frame count, default 600) */
+#define REPLAY_ON_PATH   DATA_PATH "replay" DQVN_SLOT_STR ".on"    /* create it to replay TRACE_PATH (see native/packet_replay.hpp) */
 #define SHADER_CACHE     DATA_PATH "shader_cache"
 #define LOG_FILE_PATH    DATA_PATH "dqvn" DQVN_SLOT_STR ".log"
 #define RUN_CFG_PATH     DATA_PATH "dqvn" DQVN_SLOT_STR ".cfg"

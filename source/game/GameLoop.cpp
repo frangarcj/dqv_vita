@@ -11,6 +11,7 @@
 #include "game/Sound.hpp"
 #include "miniunity.hpp"
 #include "native/packet_recorder.hpp"
+#include "native/packet_replay.hpp"
 #include "platform/cfg.hpp"
 #include "platform/vita_input.hpp"
 #include "platform/vita_platform.hpp"
@@ -33,6 +34,7 @@ int dqv_game_run() {
   Engine::RunSelfTestsIfRequested();                 // WP1 debug aid: ux0:data/dqv/enginetest.on -> engine self tests (results in the log)
   vita_input::Init();
   PacketRecorder::Init();
+  PacketReplay::Init();
   LoadCfg();
 
   Engine::SetLevelBuilder(Levels::Build);

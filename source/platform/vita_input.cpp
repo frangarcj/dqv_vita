@@ -13,6 +13,7 @@
 
 #include "config.h"
 #include "miniunity.hpp"
+#include "pack/dqv_pack.h"
 #include "platform/cfg.hpp"
 #include "utils/logger.h"
 
@@ -140,13 +141,16 @@ static void ShowCursor(bool on, float x, float y) {
     cam->orthographic = true; cam->orthographicSize = Screen::height * 0.5f; cam->nearClipPlane = 0.3f; cam->farClipPlane = 1000.f;
     cam->clearFlags = CameraClearFlags::Depth; cam->depth = 1000.f; cam->cullingMask = 1 << 13;
     Object::DontDestroyOnLoad(camGo);
+    static const uint8_t px[16] = { 255,255,255,255, 255,255,255,255, 255,255,255,255, 255,255,255,255 };
+    Texture2D* white = Texture2D::FromPack("pointer_white", 2, 2, DQV_TF_RGBA8888, 1, 0, 4, px);   // 2x2 white: Custom/Picture = texture * tint (FrontFade is a clip-space shader)
     for (int i = 0; i < 2; i++) {
       GameObject* q = GameObject::CreatePrimitive(PrimitiveType::Quad);
       q->name = i ? "PointerDot" : "PointerRing";
       q->layer = 13;
       float s = i ? 9.f : 15.f;
       q->transform->localScale = Vector3(s, s, 1.f);
-      Material* m = new Material(Shader::Find("Custom/FrontFade"));
+      Material* m = new Material(Shader::Find("Custom/Picture"));
+      m->mainTexture = white;
       m->color = i ? Color(1.f, 0.9f, 0.1f, 0.95f) : Color(0.f, 0.f, 0.f, 0.9f);
       q->renderer()->setMaterial(m);
       Object::DontDestroyOnLoad(q);
@@ -314,6 +318,15 @@ void Poll() {
   }
   FeedTouch(smp, ns);
   Input::escapeDown = g_state.escapeDown;
+  // debug trace (Debug builds only, via l_info): input changes, so a headless run documents what the script / pad produced
+  static int s_lastHeld = -1, s_lastPhase = -1;
+  if (g_state.held != s_lastHeld) { l_info("INPUT f%d: pad word %03x%s", frame, g_state.held, g_state.pointerMode ? " (pointer mode)" : ""); s_lastHeld = g_state.held; }
+  int ph = Input::touchCount ? (int)Input::touches[0].phase : -1;
+  if (ph != s_lastPhase && ph != (int)TouchPhase::Stationary) {
+    if (ph >= 0) l_info("INPUT f%d: touch phase %d at (%.0f, %.0f)", frame, ph, Input::touches[0].position.x, Input::touches[0].position.y);
+    s_lastPhase = ph;
+  }
+  if (g_state.escapeDown) l_info("INPUT f%d: Start (Escape)", frame);
 }
 
 const State& GetState() { return g_state; }
