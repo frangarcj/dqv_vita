@@ -130,9 +130,12 @@ static void GatherRenderables() {
     MeshRenderer* r = nullptr; MeshFilter* mf = nullptr; TextMesh* tm = nullptr;
     for (Component* c : g->components) {
       if (c->destroyed) continue;
-      if (!r) r = dynamic_cast<MeshRenderer*>(c);
-      if (!mf) mf = dynamic_cast<MeshFilter*>(c);
-      if (!tm) tm = dynamic_cast<TextMesh*>(c);
+      switch (c->RenderKind()) {
+        case 2: if (!r) r = static_cast<MeshRenderer*>(static_cast<Renderer*>(c)); break;
+        case 1: if (!mf) mf = static_cast<MeshFilter*>(c); break;
+        case 3: if (!tm) tm = static_cast<TextMesh*>(c); break;
+        default: break;
+      }
     }
     if (!r || !r->enabled) continue;
     if (!(tm || mf)) continue;
@@ -186,7 +189,7 @@ static void RenderCamera(Camera* cam) {
     for (int sub = 0; sub < nsub; sub++) {
       Material* mat = sub < (int)rb.r->mats.size() ? rb.r->mats[sub] : nullptr;     // extra submeshes without a material are not rendered
       if (!mat || !mat->shader) continue;
-      const backend::ShaderDesc* sd = backend::FindShader(mat->shader->name.c_str());
+      const backend::ShaderDesc* sd = mat->shader->id >= 0 ? backend::ShaderAt(mat->shader->id) : backend::FindShader(mat->shader->name.c_str());     // Shader::id = table index (no strcasecmp scan per item per frame)
       int q = mat->renderQueue >= 0 ? mat->renderQueue : sd->queue;
       items.push_back(Item{ rb.r, mesh, sub, mat, sd, q, depth, mi, fontTex });
     }
@@ -237,10 +240,10 @@ static void RenderCamera(Camera* cam) {
 
 void RenderAllCameras() {
   GatherRenderables();
-  std::vector<Camera*> cams;
+  static std::vector<Camera*> cams; cams.clear();
   for (GameObject* g : g_gameObjects) {
     if (g->destroyed || !g->activeInHierarchy()) continue;
-    for (Component* c : g->components) if (Camera* cam = dynamic_cast<Camera*>(c)) if (cam->enabled && !cam->destroyed) cams.push_back(cam);
+    for (Component* c : g->components) if (c->RenderKind() == 4) { Camera* cam = static_cast<Camera*>(c); if (cam->enabled && !cam->destroyed) cams.push_back(cam); }
   }
   std::stable_sort(cams.begin(), cams.end(), [](Camera* a, Camera* b) { return a->depth < b->depth; });
   for (Camera* c : cams) {

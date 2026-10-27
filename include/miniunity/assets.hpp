@@ -80,7 +80,7 @@ class Mesh : public Object { public:
   // GL buffer objects (interleaved pos/uv/colour + one index buffer per submesh). Copies start without buffers; the destructor releases them through g_meshGpuFree.
   struct GpuCache {
     uint32_t idxRev = 0; std::vector<std::vector<uint16_t>> idx16; std::vector<int> idxMax;
-    unsigned vbo = 0; std::vector<unsigned> ibo; int vboVerts = 0, vboStride = 0; bool vboUv = false, vboCol = false; int vboFail = 0;
+    unsigned vbo = 0; std::vector<unsigned> ibo;   /* ibo[k] per submesh, ibo[subMeshCount] = tinted colour buffer */ Color tintKey; int tintStable = 0; int vboVerts = 0, vboStride = 0; bool vboUv = false, vboCol = false; int vboFail = 0;
     GpuCache() {} GpuCache(const GpuCache& o) : idxRev(o.idxRev), idx16(o.idx16), idxMax(o.idxMax) {}
     GpuCache& operator=(const GpuCache& o) { idxRev = o.idxRev; idx16 = o.idx16; idxMax = o.idxMax; return *this; } };
   mutable GpuCache gpu;

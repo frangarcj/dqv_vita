@@ -55,7 +55,10 @@ struct DrawCall {
 };
 
 // Per-frame render counters (reset by platform/perf.cpp when DQVN_MEMSTATS is on; cheap increments otherwise).
-struct FrameStats { int draws = 0, texBinds = 0, progSwitches = 0, indices = 0, camPasses = 0, renderables = 0, blits = 0, clientArrayBytes = 0, cpuColorMul = 0, idxConvert = 0, vboDraws = 0; };
+struct FrameStats { int draws = 0, texBinds = 0, progSwitches = 0, indices = 0, camPasses = 0, renderables = 0, blits = 0, clientArrayBytes = 0, cpuColorMul = 0, idxConvert = 0, vboDraws = 0, tintCached = 0;
+  int shDraws[64] = {}, shVerts[64] = {}, shMul[64] = {};   // per ShaderDesc index (draws, vertices sent through client arrays, CPU colour multiplies)
+  int vboWhy[8] = {};   // why a mesh draw did not use a buffer object: 0 no mesh, 1 not a pack mesh, 2 instance, 3 dynamic, 4 ST, 5 build failed, 6 tint+colours, 7 other
+};
 FrameStats& Stats();
 
 bool Init(int viewW, int viewH, int viewX0, int viewY0, bool rotated90);

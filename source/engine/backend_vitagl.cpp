@@ -341,7 +341,7 @@ static bool EnsureMeshBuffers(const Mesh* m) {
   glBufferData(GL_ARRAY_BUFFER, (GLsizei)buf.size(), buf.data(), GL_STATIC_DRAW);
   glBindBuffer(GL_ARRAY_BUFFER, 0);
   g.vbo = vbo; g.vboVerts = (int)n; g.vboStride = stride; g.vboUv = uv; g.vboCol = col;
-  g.ibo.assign(m->subTriangles.size(), 0);
+  g.ibo.assign(m->subTriangles.size() + 1, 0);            // + the tinted-colour buffer slot
   for (size_t k = 0; k < m->subTriangles.size(); k++) {
     if (k >= g.idx16.size() || g.idx16[k].empty()) continue;
     GLuint ib = 0; glGenBuffers(1, &ib);
@@ -374,6 +374,8 @@ void Draw(const DrawCall& dc) {
   const PassDesc& ps = s.pass[dc.pass < s.npass ? dc.pass : 0];
   if (dc.vertexCount <= 0 || dc.indexCount <= 0) return;
   g_stats.draws++; g_stats.indices += dc.indexCount;
+  int shi = ShaderId(dc.sd); if (shi < 0 || shi > 63) shi = 63;
+  g_stats.shDraws[shi]++;
 
   ApplyPassState(ps);
 
@@ -407,12 +409,31 @@ void Draw(const DrawCall& dc) {
 
   // ---- buffer-object path: immutable pack mesh, no CPU work needed per draw
   const Mesh* mesh = dc.mesh;
-  bool vbo = mesh && mesh->packId != 0 && !mesh->instanceOwner && !mesh->dynamic && dc.indices16 && stId && dc.maxIndex >= 0 && dc.maxIndex < dc.vertexCount && EnsureMeshBuffers(mesh);
+  int why = !mesh ? 0 : mesh->packId == 0 ? 1 : mesh->instanceOwner ? 2 : mesh->dynamic ? 3 : !stId ? 4 : 7;
+  bool vbo = why == 7 && dc.indices16 && dc.maxIndex >= 0 && dc.maxIndex < dc.vertexCount && EnsureMeshBuffers(mesh);
+  if (why == 7 && !vbo) why = 5;
   if (vbo) {
     const Mesh::GpuCache& g = mesh->gpu;
     bool useCol = s.useVertexColor && g.vboCol;
-    if ((textured && !g.vboUv) || (useCol && tinted) || dc.sub >= (int)g.ibo.size() || !g.ibo[dc.sub] || g.vboVerts != dc.vertexCount) vbo = false;
+    if (useCol && tinted) {
+      // tinted vertex colours (FLD map colour rate, fades): a tinted copy of the colour array is cached per mesh while the tint stays unchanged for 3+ draws; animated tints use client arrays
+      Mesh::GpuCache& gm = mesh->gpu;
+      if (!(gm.tintKey.r == tint.r && gm.tintKey.g == tint.g && gm.tintKey.b == tint.b && gm.tintKey.a == tint.a)) {
+        gm.tintKey = tint; gm.tintStable = 0;
+        if (gm.ibo.back()) { GLuint b = gm.ibo.back(); glDeleteBuffers(1, &b); gm.ibo.back() = 0; }
+      } else if (gm.tintStable < 1000) gm.tintStable++;
+      if (gm.tintStable >= 3 && !gm.ibo.back()) {
+        std::vector<Color32> tc(mesh->colors32.size());
+        for (size_t i = 0; i < tc.size(); i++) tc[i] = Color32(Mul8(mesh->colors32[i].r, tint.r), Mul8(mesh->colors32[i].g, tint.g), Mul8(mesh->colors32[i].b, tint.b), Mul8(mesh->colors32[i].a, tint.a));
+        GLuint cb = 0; glGenBuffers(1, &cb); glBindBuffer(GL_ARRAY_BUFFER, cb);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizei)(tc.size() * 4), tc.data(), GL_STATIC_DRAW); glBindBuffer(GL_ARRAY_BUFFER, 0);
+        gm.ibo.back() = cb;
+      }
+      if (!gm.ibo.back()) { why = 6; vbo = false; }
+    }
+    if (vbo && ((textured && !g.vboUv) || dc.sub >= (int)g.ibo.size() - 1 || !g.ibo[dc.sub] || g.vboVerts != dc.vertexCount)) vbo = false;
   }
+  if (!vbo) g_stats.vboWhy[why]++;
   if (vbo) {
     const Mesh::GpuCache& g = mesh->gpu;
     bool useCol = s.useVertexColor && g.vboCol;
@@ -421,7 +442,13 @@ void Draw(const DrawCall& dc) {
     glEnableClientState(GL_VERTEX_ARRAY);
     glVertexPointer(3, GL_FLOAT, g.vboStride, (const void*)0);
     if (textured) { glEnableClientState(GL_TEXTURE_COORD_ARRAY); glTexCoordPointer(2, GL_FLOAT, g.vboStride, (const void*)12); } else glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-    if (useCol) { glEnableClientState(GL_COLOR_ARRAY); glColorPointer(4, GL_UNSIGNED_BYTE, g.vboStride, (const void*)(12 + (g.vboUv ? 8 : 0))); }
+    if (useCol && tinted) {
+      glBindBuffer(GL_ARRAY_BUFFER, g.ibo.back());
+      glEnableClientState(GL_COLOR_ARRAY); glColorPointer(4, GL_UNSIGNED_BYTE, 4, (const void*)0);
+      glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
+      g_stats.tintCached++;
+    }
+    else if (useCol) { glEnableClientState(GL_COLOR_ARRAY); glColorPointer(4, GL_UNSIGNED_BYTE, g.vboStride, (const void*)(12 + (g.vboUv ? 8 : 0))); }
     else { glDisableClientState(GL_COLOR_ARRAY); glColor4f(tint.r, tint.g, tint.b, tint.a); }
     glDrawElements(GL_TRIANGLES, dc.indexCount, GL_UNSIGNED_SHORT, (const void*)0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -431,7 +458,7 @@ void Draw(const DrawCall& dc) {
     // ---- client arrays
     glEnableClientState(GL_VERTEX_ARRAY);
     glVertexPointer(3, GL_FLOAT, sizeof(Vector3), dc.positions);
-    g_stats.clientArrayBytes += dc.vertexCount * (int)sizeof(Vector3);
+    g_stats.clientArrayBytes += dc.vertexCount * (int)sizeof(Vector3); g_stats.shVerts[shi] += dc.vertexCount;
     if (textured) {
       const Vector2* uv = dc.uvs;
       if (!stId) {
@@ -453,7 +480,7 @@ void Draw(const DrawCall& dc) {
         for (int i = 0; i < dc.vertexCount; i++)
           s_col[i] = Color32(Mul8(dc.colors[i].r, tint.r), Mul8(dc.colors[i].g, tint.g), Mul8(dc.colors[i].b, tint.b), Mul8(dc.colors[i].a, tint.a));
         col = s_col.data();
-        g_stats.cpuColorMul++;
+        g_stats.cpuColorMul++; g_stats.shMul[shi]++;
       }
       glEnableClientState(GL_COLOR_ARRAY);
       glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Color32), col);

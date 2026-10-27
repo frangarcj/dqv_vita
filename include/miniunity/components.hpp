@@ -10,13 +10,13 @@
 
 namespace miniunity {
 
-class Renderer : public Component { public: bool castShadows=false, receiveShadows=false;      // `enabled` comes from Component
+class Renderer : public Component { public: int RenderKind() const override { return 2; } bool castShadows=false, receiveShadows=false;      // `enabled` comes from Component
   Material* material();                       // returns instance (clones shared material on first access, like Unity)
   void setMaterial(Material*); std::vector<Material*> materials(); void setMaterials(const std::vector<Material*>&);
   Material* sharedMaterial = nullptr; void setSharedMaterial(Material*);
   std::vector<Material*> mats;                // all materials (index = submesh); mats[0] == sharedMaterial / the instance
   bool materialIsInstance = false; };
-class MeshFilter : public Component { public: Mesh* mesh(); /* instance copy on first access */ void setMesh(Mesh*); Mesh* sharedMesh = nullptr; bool meshIsInstance = false; };
+class MeshFilter : public Component { public: int RenderKind() const override { return 1; } Mesh* mesh(); /* instance copy on first access */ void setMesh(Mesh*); Mesh* sharedMesh = nullptr; bool meshIsInstance = false; };
 class MeshRenderer : public Renderer {};
 // Skinned mesh (49 fbx prefabs): `sharedMesh` is the bind-pose mesh (shared pack asset); every frame (end of LateUpdate) Skin() computes the posed vertices in this
 // renderer's LOCAL space into `skinned` and publishes it through a helper MeshFilter on the same GameObject, so the renderer draws it like any MeshRenderer.
@@ -27,14 +27,14 @@ class SkinnedMeshRenderer : public MeshRenderer { public:
   SkinnedMeshRenderer(); SkinnedMeshRenderer(const SkinnedMeshRenderer&); ~SkinnedMeshRenderer();
   void Skin();                                              // CPU skinning now (also called by the engine each frame)
   void RemapReferences(const std::unordered_map<Transform*, Transform*>&) override; };
-class TextMesh : public Component { public:   // see 03_MINI_UNITY.md "TextMesh"
+class TextMesh : public Component { public: int RenderKind() const override { return 3; }   // see 03_MINI_UNITY.md "TextMesh"
   std::string text; Font* font = nullptr; float characterSize=1; float lineSpacing=1; int fontSize=0; int anchor/*TextAnchor*/=0; int alignment/*TextAlignment*/=0; bool richText=true; int fontStyle=0; Color color=Color::white; float offsetZ=0; float tabSize=4;
   void Awake() override;                       // WP2: like Unity's RequireComponent, adds the MeshRenderer (engine/textmesh.cpp)
   ~TextMesh();                                 // WP2: generated glyph mesh + the parameters it was built from (copies start with an empty cache)
   struct Cache { void* p = nullptr; Cache() {} Cache(const Cache&) {} Cache& operator=(const Cache&) { return *this; } } cache;
 };
 enum class CameraClearFlags { Skybox=1, Color=2, Depth=3, Nothing=4 };
-class Camera : public Component { public:
+class Camera : public Component { public: int RenderKind() const override { return 4; }
   bool orthographic=false; float orthographicSize=100, fieldOfView=60, nearClipPlane=0.3f, farClipPlane=1000; float depth=0; int cullingMask=-1;
   CameraClearFlags clearFlags=CameraClearFlags::Skybox; Color backgroundColor; Rect rect=Rect(0,0,1,1); RenderTexture* targetTexture=nullptr;
   float aspect() const;                       // = (pixelWidth/pixelHeight) of the camera rect unless overridden (UNVERIFIED rect-aware; see doc)
