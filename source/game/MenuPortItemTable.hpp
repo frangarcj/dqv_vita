@@ -59,6 +59,21 @@ public:
   static MenuParts* Sub_CharaButton(MenuPortItem* item, short no, Transform* parent, int indent, float x, float y, float z);
   static Renderer* Sub_NameButton(MenuPortItem* item, short no, Transform* parent, int start, int diffy, bool bSubText);
   static void Sub_ItemButton(MenuPortItem* item, short no, Transform* parent);
+  static void Sub_ShopBuyButton(MenuPortItem* item, MenuParts* parent, float y, short bid, bool bNumButton = true);
+  static void Sub_ShopCharaButton(MenuPortItem* item, MenuParts* parent, short no, float x, float y);
+  static void Sub_ShopPageing(MenuPortItem* item, MenuParts* parent, short idex, short prmNo, short prmSub, short visNo);
+  static void Sub_ShopItemButton(MenuPortItem* item, short no, Transform* parent);
+  static Transform* Sub_ShopButton(MenuPortItem* item, MenuParts* parent, float fontSize, short bid, float x, float y, float w = 110.f);
+  static void Sub_ShopAbort(MenuPortItem* item, MenuParts* parent, float textSize);
+  static MenuParts* Sub_CasinoUD(MenuPortItem* item, short bid, short pad, Transform* parent, bool bUp, float x, float y, float z, float size);
+  static void Sub_CasinoUD(MenuPortItem* item, short pos, short bid, MenuParts* parent, int parentIndex, bool bNoButton = false, float xdif = 0.f);
+  static void Sub_CasinoBuyUD(MenuPortItem* item, short pos, short bid, MenuParts* parent, int parentIndex);
+  static MenuParts* Sub_CasinoEnter(MenuPortItem* item, short bid, short pad, Transform* parent, short cid, short did);
+  static MenuParts* Sub_CasinoStart(MenuPortItem* item, short bid, short pad, Transform* parent, short cid, short did);
+  static void Sub_MonsNameButton(MenuPortItem* item, MenuParts* parent, short no, float x, float y);
+  static Transform* Sub_SlimeTButton(MenuPortItem* item, MenuParts* parent, short bid, float x, float y);
+  static MenuParts* Sub_SlimeRace_Bet(MenuPortItem* item, MenuParts* frame, short bid, short xx, short yy);
+  static void Sub_SlimeEntryButton(MenuPortItem* item, MenuParts* parent, short no, float x, float y);
   // the screens, in makeFuncList order of first appearance
   static MenuPortItem* Make_Debug(short port, short type);
   static MenuPortItem* Make_YesNo(short port, short type);
@@ -97,33 +112,33 @@ public:
   static MenuPortItem* Make_BattleChangeButton(short port, short type);   // [unported]
   static MenuPortItem* Make_BattleChangeInfo(short port, short type);   // [unported]
   static MenuPortItem* Make_BattleHoppingNumber(short port, short type);   // [unported]
-  static MenuPortItem* Make_Casino_CoinShop(short port, short type);   // [unported]
-  static MenuPortItem* Make_Casino_GiftList(short port, short type);   // [unported]
-  static MenuPortItem* Make_Casino_GiftTarget(short port, short type);   // [unported]
-  static MenuPortItem* Make_Casino_Slot(short port, short type);   // [unported]
-  static MenuPortItem* Make_Casino_Poker(short port, short type);   // [unported]
-  static MenuPortItem* Make_Casino_FightStadiumBet(short port, short type);   // [unported]
-  static MenuPortItem* Make_Casino_FightStadiumSelect(short port, short type);   // [unported]
-  static MenuPortItem* Make_Casino_FightStadiumCoin(short port, short type);   // [unported]
+  static MenuPortItem* Make_Casino_CoinShop(short port, short type);
+  static MenuPortItem* Make_Casino_GiftList(short port, short type);
+  static MenuPortItem* Make_Casino_GiftTarget(short port, short type);
+  static MenuPortItem* Make_Casino_Slot(short port, short type);
+  static MenuPortItem* Make_Casino_Poker(short port, short type);
+  static MenuPortItem* Make_Casino_FightStadiumBet(short port, short type);
+  static MenuPortItem* Make_Casino_FightStadiumSelect(short port, short type);
+  static MenuPortItem* Make_Casino_FightStadiumCoin(short port, short type);
   static MenuPortItem* Make_StartMenuFirst(short port, short type);
   static MenuPortItem* Make_StartMenuSecond(short port, short type);
   static MenuPortItem* Make_StartMenuSelect(short port, short type);
   static MenuPortItem* Make_StartNameEntry(short port, short type);   // [unported]
   static MenuPortItem* Make_SaveOverwrite(short port, short type);
-  static MenuPortItem* Make_ShopRoot(short port, short type);   // [unported]
-  static MenuPortItem* Make_ShopBuy(short port, short type);   // [unported]
-  static MenuPortItem* Make_ShopBuyInfo(short port, short type);   // [unported]
-  static MenuPortItem* Make_ShopSellItemList(short port, short type);   // [unported]
-  static MenuPortItem* Make_ShopSellItemInfo(short port, short type);   // [unported]
-  static MenuPortItem* Make_BankDeposit(short port, short type);   // [unported]
-  static MenuPortItem* Make_BankDraw(short port, short type);   // [unported]
-  static MenuPortItem* Make_ChurchRoot(short port, short type);   // [unported]
-  static MenuPortItem* Make_ChurchWork(short port, short type);   // [unported]
+  static MenuPortItem* Make_ShopRoot(short port, short type);
+  static MenuPortItem* Make_ShopBuy(short port, short type);
+  static MenuPortItem* Make_ShopBuyInfo(short port, short type);
+  static MenuPortItem* Make_ShopSellItemList(short port, short type);
+  static MenuPortItem* Make_ShopSellItemInfo(short port, short type);
+  static MenuPortItem* Make_BankDeposit(short port, short type);
+  static MenuPortItem* Make_BankDraw(short port, short type);
+  static MenuPortItem* Make_ChurchRoot(short port, short type);
+  static MenuPortItem* Make_ChurchWork(short port, short type);
   static MenuPortItem* Make_MessageStatus(short port, short type);
-  static MenuPortItem* Make_MuseumMemo(short port, short type);   // [unported]
-  static MenuPortItem* Make_MuseumInfo(short port, short type);   // [unported]
-  static MenuPortItem* Make_FightStadiumAbort(short port, short type);   // [unported]
-  static MenuPortItem* Make_ViewVolumeDecision(short port, short type);   // [unported]
+  static MenuPortItem* Make_MuseumMemo(short port, short type);
+  static MenuPortItem* Make_MuseumInfo(short port, short type);
+  static MenuPortItem* Make_FightStadiumAbort(short port, short type);
+  static MenuPortItem* Make_ViewVolumeDecision(short port, short type);
   static MenuPortItem* Make_TitleTouch(short port, short type);
   static MenuPortItem* Make_PortalButton(short port, short type);   // [unported]
   static MenuPortItem* Make_NetworkRoot(short port, short type);   // [unported]
@@ -131,25 +146,25 @@ public:
   static MenuPortItem* Make_NetworkCODE(short port, short type);   // [unported]
   static MenuPortItem* Make_NetworkITEM(short port, short type);   // [unported]
   static MenuPortItem* Make_License(short port, short type);   // [unported]
-  static MenuPortItem* Make_MonG_Root(short port, short type);   // [unported]
-  static MenuPortItem* Make_MonG_Button(short port, short type);   // [unported]
-  static MenuPortItem* Make_MonsG_Name(short port, short type);   // [unported]
-  static MenuPortItem* Make_MonsG_MessageUpChar(short port, short type);   // [unported]
-  static MenuPortItem* Make_LuidaRoot(short port, short type);   // [unported]
-  static MenuPortItem* Make_SugorokuRoot(short port, short type);   // [unported]
-  static MenuPortItem* Make_Sugoroku_Arrow(short port, short type);   // [unported]
-  static MenuPortItem* Make_Sugoroku_Dice(short port, short type);   // [unported]
-  static MenuPortItem* Make_Sugoroku_Timer(short port, short type);   // [unported]
-  static MenuPortItem* Make_Sugoroku_Shop(short port, short type);   // [unported]
-  static MenuPortItem* Make_SugorokuDrop(short port, short type);   // [unported]
+  static MenuPortItem* Make_MonG_Root(short port, short type);
+  static MenuPortItem* Make_MonG_Button(short port, short type);
+  static MenuPortItem* Make_MonsG_Name(short port, short type);
+  static MenuPortItem* Make_MonsG_MessageUpChar(short port, short type);
+  static MenuPortItem* Make_LuidaRoot(short port, short type);
+  static MenuPortItem* Make_SugorokuRoot(short port, short type);
+  static MenuPortItem* Make_Sugoroku_Arrow(short port, short type);
+  static MenuPortItem* Make_Sugoroku_Dice(short port, short type);
+  static MenuPortItem* Make_Sugoroku_Timer(short port, short type);
+  static MenuPortItem* Make_Sugoroku_Shop(short port, short type);
+  static MenuPortItem* Make_SugorokuDrop(short port, short type);
   static MenuPortItem* Make_ScopeBack(short port, short type);
-  static MenuPortItem* Make_SlimeTouch_Root(short port, short type);   // [unported]
-  static MenuPortItem* Make_SlimeTouch_Score(short port, short type);   // [unported]
-  static MenuPortItem* Make_SlimeRace_BetA(short port, short type);   // [unported]
-  static MenuPortItem* Make_SlimeRace_BetB(short port, short type);   // [unported]
-  static MenuPortItem* Make_SlimeRace_Coin(short port, short type);   // [unported]
-  static MenuPortItem* Make_SlimeRace_MoneyCoin(short port, short type);   // [unported]
-  static MenuPortItem* Make_SlimeRace_Entry(short port, short type);   // [unported]
-  static MenuPortItem* Make_SlimeRace_Result(short port, short type);   // [unported]
-  static MenuPortItem* Make_SlimeRace_BetC(short port, short type);   // [unported]
+  static MenuPortItem* Make_SlimeTouch_Root(short port, short type);
+  static MenuPortItem* Make_SlimeTouch_Score(short port, short type);
+  static MenuPortItem* Make_SlimeRace_BetA(short port, short type);
+  static MenuPortItem* Make_SlimeRace_BetB(short port, short type);
+  static MenuPortItem* Make_SlimeRace_Coin(short port, short type);
+  static MenuPortItem* Make_SlimeRace_MoneyCoin(short port, short type);
+  static MenuPortItem* Make_SlimeRace_Entry(short port, short type);
+  static MenuPortItem* Make_SlimeRace_Result(short port, short type);
+  static MenuPortItem* Make_SlimeRace_BetC(short port, short type);
 };

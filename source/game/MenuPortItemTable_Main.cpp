@@ -23,7 +23,7 @@ MenuPortItem* MenuPortItemTable::Make_LeftCharaList(short port, short type) {
 	dn->AddIcon(4, 0.f, 4.f, 0.f, 1, false, 0.5f);
 	dn->Build(4, 6, 80.f, 4.f, 34.f, menuParts->transform());
 	menuPortItem->AddParts(dn);
-	menuPortItem->SetTableForCode(4, [=](short code)
+	menuPortItem->SetTableForCode(4, [=](short code) mutable
 	{
 		if (code != 0)
 		{
@@ -84,13 +84,13 @@ MenuPortItem* MenuPortItemTable::Make_TargetCharaList(short port, short type) {
 MenuPortItem* MenuPortItemTable::Make_NameButton(short port, short type) {
 	MenuPortItem* item = new MenuPortItem(port, type);
 	MenuParts* menuParts = Sub_BackButton(item);
-	Renderer* textList[6];
+	Renderer* textList[6] = {};
 	for (short num = 0; num < 6; num++)
 	{
 		textList[num] = Sub_NameButton(item, num, menuParts->transform(), 382, 67, num < 4);
 	}
 	menuParts = nullptr;
-	item->SetTableForCode(6, [=](short code)
+	item->SetTableForCode(6, [=](short code) mutable
 	{
 		short num2 = name_button_param[code].num;
 		float num3 = name_button_param[code].start;
@@ -110,7 +110,7 @@ MenuPortItem* MenuPortItemTable::Make_NameButton(short port, short type) {
 			code++;
 		}
 	});
-	item->SetTableForCode(7, [=](short code)
+	item->SetTableForCode(7, [=](short code) mutable
 	{
 		for (short num2 = 0; num2 < 6; num2++)
 		{
@@ -130,7 +130,7 @@ MenuPortItem* MenuPortItemTable::Make_NameButton(short port, short type) {
 			}
 		}
 	});
-	item->SetTableForCode(8, [=](short code)
+	item->SetTableForCode(8, [=](short code) mutable
 	{
 		bool se = code != 0;
 		for (int i = 1; i < 7; i++)
@@ -160,7 +160,7 @@ Renderer* MenuPortItemTable::Sub_NameButton(MenuPortItem* item, short no, Transf
 		}
 	}
 	short partsNo = item->AddParts(p);
-	item->SetTableForCode(no, [=](short code)
+	item->SetTableForCode(no, [=](short code) mutable
 	{
 		if (code != 0)
 		{
@@ -214,7 +214,7 @@ void MenuPortItemTable::Sub_ItemButton(MenuPortItem* item, short no, Transform* 
 	Transform* txtrns = p->AddTextMesh(Vector3(-38.f, 4.f, 0.f), 9.f, TextAlignment::Left, TextAnchor::MiddleLeft, 1.05f)->transform;
 	p->SetEnableButtonTextColorChange();
 	short partsNo = item->AddParts(p);
-	item->SetTableForCode(no, [=](short code)
+	item->SetTableForCode(no, [=](short code) mutable
 	{
 		if (code > 0)
 		{
@@ -264,7 +264,7 @@ MenuPortItem* MenuPortItemTable::Make_ItemInfo(short port, short type) {
 	menuPortItem->SetTableForItemParam(0, 3, 0, 3);
 	menuPortItem->SetTableForItemParam(0, 4, 0, 4);
 	menuPortItem->SetTableForItemParam(0, 5, 0, 5);
-	menuPortItem->SetTableForCode(0, [=](short code)
+	menuPortItem->SetTableForCode(0, [=](short code) mutable
 	{
 		useText->setActive(code != 0);
 	});
@@ -337,7 +337,7 @@ MenuPortItem* MenuPortItemTable::Make_Status(short port, short type) {
 		menuPortItem->SetTableForItemParam(0, num2, 0, (short)(2 + num2));
 	}
 	menuPortItem->SetTableForItemParamTextColorChanger(1, 0, modoru);
-	menuPortItem->SetTableForCode(0, [=](short code)
+	menuPortItem->SetTableForCode(0, [=](short code) mutable
 	{
 		modoru->m_list[0]->m_intChanger(2);
 		modoru->m_list[1]->m_intChanger(29);
@@ -364,7 +364,7 @@ MenuPortItem* MenuPortItemTable::Make_Senreki(short port, short type) {
 	Sub_BackButton(menuPortItem)->transform()->SetParent(menuParts->transform());
 	GameObject* page = menuParts->AddTextMesh(7, 0.f, 4.f, 95.f, 9.5f, TextAlignment::Center, TextAnchor::MiddleCenter);
 	page->transform->SetParent(menuParts->transform());
-	menuPortItem->SetTableForCode(0, [=](short code)
+	menuPortItem->SetTableForCode(0, [=](short code) mutable
 	{
 		page->SetActiveRecursively(code != 0);
 	});
@@ -399,7 +399,7 @@ MenuPortItem* MenuPortItemTable::Make_MemberShiftButton(short port, short type) 
 	menuPortItem->AddParts(menuParts);
 	GameObject* text = menuParts->AddTextMesh(Vector3(0.f, 4.f, 0.f), 9.f, TextAlignment::Left, TextAnchor::MiddleLeft, 1.2f);
 	menuPortItem->SetTableForItemParam(4, 0, 0, 0);
-	menuPortItem->SetTableForCode(4, [=](short code)
+	menuPortItem->SetTableForCode(4, [=](short code) mutable
 	{
 		text->transform->localPosition = Vector3(20.f, 4.f, 462 - 92 * code);
 	});

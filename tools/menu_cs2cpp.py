@@ -19,7 +19,7 @@ def methods(text):
         if m and i + 1 < len(lines) and lines[i+1] == '\t{':
             j = i + 2
             while lines[j] != '\t}': j += 1
-            out[m.group(3)] = (m.group(2), m.group(4), lines[i+2:j])
+            out.setdefault(m.group(3), []).append((m.group(2), m.group(4), lines[i+2:j]))
             i = j
         i += 1
     return out
@@ -29,12 +29,12 @@ def conv_type(t):
     if t in PTR_TYPES: return t + '*'
     if t.endswith('[]') and t[:-2] in PTR_TYPES: return 'std::vector<' + t[:-2] + '*>'
     return t
-def conv_params(p):
+def conv_params(p, defaults=True):
     res = []
     for a in [x.strip() for x in p.split(',') if x.strip()]:
         m = re.match(r'(\S+) (\w+)(\s*=\s*(.*))?$', a)
         t, n, _, d = m.groups()
-        d = (' = ' + conv_expr(d)) if d else ''
+        d = (' = ' + conv_expr(d)) if (d and defaults) else ''
         res.append(f'{conv_type(t)} {n}{d}')
     return ', '.join(res)
 def conv_expr(s):
@@ -49,10 +49,11 @@ def conv_line(l):
     l = l.replace('string.Empty', '""')
     # named arguments
     l = re.sub(r'\b(bInBounds|bExternalToggle|bUseCollider|bDynamicMesh|bCloneMaterial|bFix|state|bFitWidth|bNoButton|bUp|bCheckYN|bShow|bPushed|value|bSubText|bForceButton|bForceDivTriangles):\s*', '', l)
+    l = re.sub(r'(?<=[(,])\s*([a-z]\w*):(?!:)\s+', ' ', l)
     # lambdas
-    l = re.sub(r'\(\s*(short|int|float) (\w+)\s*\)\s*=>', r'[=](\1 \2)', l)
-    l = re.sub(r'\bdelegate\(ref Ray (\w+)\)', r'[=](Ray& \1)', l)
-    l = re.sub(r'\bdelegate\s*\{', '[=](Ray&) {', l)
+    l = re.sub(r'\(\s*(short|int|float) (\w+)\s*\)\s*=>', r'[=](\1 \2) mutable', l)
+    l = re.sub(r'\bdelegate\(ref Ray (\w+)\)', r'[=](Ray& \1) mutable', l)
+    l = re.sub(r'\bdelegate\s*\{', '[=](Ray&) mutable {', l)
     # static class access
     for c in STATIC:
         l = re.sub(r'\b' + c + r'\.(?=[A-Za-z_])', c + '::', l)
@@ -62,7 +63,8 @@ def conv_line(l):
     for t in PTR_TYPES:
         l = re.sub(r'^(\s*)' + t + r' (\w+)( =|;)', r'\1' + t + r'* \2\3', l)
         l = re.sub(r'\bnew ' + t + r'\(', 'new ' + t + '(', l)
-    l = re.sub(r'^(\s*)(Renderer|TextMesh|MeshRenderer)\[\] (\w+) = new \2\[(\w+)\];', r'\1\2* \3[\4];', l)
+    l = re.sub(r'^(\s*)(\w+)\[\] (\w+) = new \2\[(\w+)\];', lambda m: f'{m.group(1)}{m.group(2)}* {m.group(3)}[{m.group(4)}] = {{}};', l)
+    l = re.sub(r'^(\s*)\w+\* (\w+) = std::make_shared<', r'\1auto \2 = std::make_shared<', l)
     l = re.sub(r'\bstring (\w+)', r'std::string \1', l)
     l = re.sub(r'\buint (\w+)', r'uint32_t \1', l)
     # property-ish member access
@@ -93,11 +95,17 @@ def conv_line(l):
 def conv_method(name, info):
     rt, params, body = info
     sig = {'MenuPortItem': 'MenuPortItem*', 'MenuParts': 'MenuParts*', 'Transform': 'Transform*', 'Renderer': 'Renderer*', 'GameObject': 'GameObject*', 'Texture2D': 'Texture2D*', 'void': 'void', 'float': 'float'}.get(rt, rt)
-    out = [f'{sig} MenuPortItemTable::{name}({conv_params(params)}) {{']
+    out = [f'{sig} MenuPortItemTable::{name}({conv_params(params, False)}) {{']
     lines = [conv_line(b[1:]) if b.startswith('\t') else conv_line(b) for b in body]
     text = '\n'.join(lines)
     for g in set(re.findall(r'GameObject\* (\w+)', text + ' ' + params.replace('GameObject ', 'GameObject* '))):
         text = re.sub(r'\b' + g + r'->transform\(\)', g + '->transform', text)
+    for t in ['Vector3','Vector2','Color','MenuPort::Param','Bounds','Rect','Quaternion','Ray','std::string','Matrix4x4']:
+        for g in set(re.findall(r'(?:^|[\s(,])' + re.escape(t) + r' (\w+)\b', text + ' ' + params)):
+            text = re.sub(r'\b' + g + r'->', g + '.', text)
+    text = re.sub(r'(position|rotation|lossyScale)\(\)->', r'\1().', text)
+    text = re.sub(r'->position = ([^;]+);', r'->setPosition(\1);', text)
+    text = re.sub(r'->(position|rotation|lossyScale|eulerAngles)\b(?!\()', r'->\1()', text)
     text = re.sub(r'(\w+(?:->\w+)*)->active\(\) = ([^;]+);', r'\1->setActive(\2);', text)
     text = re.sub(r'(AddTextMesh\([^;]*\))->transform\(\)', r'\1->transform', text)
     text = re.sub(r'(name_button_param\[\w+\])->', r'\1.', text)
@@ -111,8 +119,9 @@ def decl(name, info):
 if __name__ == '__main__':
     m = methods(open(SRC).read())
     if sys.argv[1] == '--decls':
-        for n in sys.argv[2:]: print(decl(n, m[n]))
+        for n in sys.argv[2:]:
+            for inf in m[n]: print(decl(n, inf))
         sys.exit(0)
     for n in sys.argv[1:]:
         if n not in m: print(f'// !! {n} not found'); continue
-        print(conv_method(n, m[n])); print()
+        for inf in m[n]: print(conv_method(n, inf)); print()
