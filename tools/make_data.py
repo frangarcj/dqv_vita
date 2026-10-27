@@ -155,7 +155,7 @@ def write_config(out, lang):
     with open(p, "w") as f:
         f.write("# Dragon Quest V (native port) -- ux0:data/dqv/config.txt, one key=value per line\n")
         f.write("# lang: en (default) | ja | ko | zh-tw | zh-cn\nlang=%s\n" % lang)
-        f.write("# confirm=circle   swap Cross/Circle (Japanese layout)\n")
+        f.write("# confirm=circle   swap Cross/Circle (Japanese layout)\n# layout=landscape|split|portrait   screen layout (default landscape)\n")
     log("[config] config.txt (lang=%s)" % lang)
 
 def main():

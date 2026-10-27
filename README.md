@@ -7,7 +7,7 @@ A native PS Vita port of the Android version of *Dragon Quest V: Hand of the Hea
 **No Unity runtime is involved and no game data is included**: you convert your own copy of the game once, on a PC.
 
 * All five shipped languages: English (default), Japanese, Korean, Traditional and Simplified Chinese.
-* Physical controls plus touch, as on Android. Saves are the original format (`data1..5.dat`).
+* Landscape display (the original is portrait-only; `layout=portrait` restores it). Physical controls plus touch, as on Android. Saves are the original format (`data1..5.dat`).
 * Cloud Save / Google Drive and the online present-code features are not available (the game shows its normal "connection failed" message).
 
 Status: playable up to the title screen, new game, intro and the menu system; field/battle/world-map rendering is still being completed (see [DEVELOPERS.md](DEVELOPERS.md)).
@@ -64,6 +64,7 @@ Install `dqvn.vpk` (from the [Releases](../../releases) page, or build it yourse
 |---|---|---|
 | `lang` | `en` (default), `ja`, `ko`, `zh-tw`, `zh-cn` | game language (menus, native text, fonts). Changing it does not touch your saves. |
 | `confirm` | `circle` | swap Cross/Circle (Japanese layout) |
+| `layout` | `landscape` (default), `split`, `portrait` | screen layout: full 960x544 world with the UI panel on the right / world beside the panel / the original portrait pillar-box. `ui_side=left` puts the panel on the left. |
 
 ## Controls
 | Button | Field | Menus |
