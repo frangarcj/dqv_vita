@@ -4,6 +4,10 @@
 #include "game/Chara.hpp"
 #include "game/MainLoop.hpp"
 #include "game/Layout.hpp"
+#include <cmath>
+#include "game/MeshChara.hpp"
+#include "game/NativeManager.hpp"
+#include "platform/cfg.hpp"
 #include "game/Fade.hpp"
 #include "utils/logger.h"
 
@@ -20,6 +24,8 @@ Camera* SceneCamera::s_DSSAOrthoCamera = nullptr;
 static Camera* l_camera = nullptr;
 static bool l_bCalcProjection = false;
 static float l_shiftApplied = 0.f;
+static int l_battleFrames = 0; static float l_fitZoom = 1.f, l_ext1W = 0.f, l_ext1H = 0.f;   // layout "large": auto-fit zoom state
+static bool l_wideBattle = false;      // landscape battle view (whole surface, zoomed about the monsters' feet)
 static float l_sceneH = 1.f;          // landscape: fraction of the surface height taken by the view band (1 = whole height; battle band 0.56)
 
 void SceneCamera::InitParam::Apply() {
@@ -32,7 +38,7 @@ void SceneCamera::InitParam::Apply() {
   SetScaleW(scaleW);
   SetTargetCamera(targetCamera);
   SetViewAndCenterY(Rect(0.f, viewY, 1.f, viewH), yOffset);
-  if (bBGClear) {
+  if (bBGClear && !(Layout::Wide() && Layout::GetBattleLayout() != Layout::BattleLayout::Band)) {                // landscape: the battle view uses the whole surface, no black bars (07_LANDSCAPE.md)
     if (s_clearPlane == nullptr) {
       s_clearPlane = new GameObject();
       Mesh* mesh = s_clearPlane->AddComponent<MeshFilter>()->mesh();
@@ -95,15 +101,49 @@ static void CalcProjection() {
       matrix4x(0, 0) = matrix4x(1, 1) / l_camera->aspect();
     }
     identity(1, 3) = SceneCamera::s_yOffset;
+    if (l_wideBattle) {
+      // battle zoom (cfg battle_zoom, percent, default 150): scale the scene about the monsters' feet (screen y -0.5 NDC, x = centre of the visible area) so they fill the picture
+      Layout::BattleLayout bl = Layout::GetBattleLayout();
+      float z = bl == Layout::BattleLayout::Panel ? 1.f : bl == Layout::BattleLayout::Panorama ? Layout::BattleZoomPercent() / 100.f : l_fitZoom, feet = -0.5f;
+      matrix4x(0, 0) *= z; matrix4x(1, 1) *= z;
+      identity(1, 3) = z * SceneCamera::s_yOffset + (1.f - z) * feet;
+    }
     identity(0, 3) = l_shiftApplied = Layout::ShiftNdc();       // landscape: world slid left while a menu covers the panel (identity otherwise)
     l_camera->setProjectionMatrix(identity * matrix4x);
     l_bCalcProjection = false;
   }
 }
 
+// layout "large" (DQIV-Recompiled battleZoomToFit): the monsters' screen extent is measured while the battle opens (union over the first 90 frames, normalised to
+// zoom 1), then the zoom that fills the space left of the panel / above the commands is eased in (0.02 per frame like DualScreen.cpp:94).
+static void FitBattleZoom() {
+  l_battleFrames++;
+  if (l_battleFrames <= 90 && l_battleFrames >= 8 && MainLoop::m_camera) {
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    for (int i = 0; i < 40; i++) {
+      MeshChara* mc = NativeManager::GetMeshChara(i);
+      if (!mc || !mc->m_chara || !mc->m_meshFilter || !mc->m_meshFilter->sharedMesh || !mc->m_renderer || !mc->m_renderer->enabled || mc->m_chara->layer != 0) continue;
+      for (const Vector3& v : mc->m_meshFilter->sharedMesh->vertices) {
+        Vector3 s = MainLoop::m_camera->WorldToScreenPoint(mc->m_chara->transform->TransformPoint(v));
+        if (s.z <= 0.f) continue;
+        x0 = std::min(x0, s.x); x1 = std::max(x1, s.x); y0 = std::min(y0, s.y); y1 = std::max(y1, s.y);
+      }
+    }
+    if (x1 > x0 && y1 > y0) { l_ext1W = std::max(l_ext1W, (x1 - x0) / l_fitZoom); l_ext1H = std::max(l_ext1H, (y1 - y0) / l_fitZoom); }
+  }
+  float target = 1.f;
+  if (l_ext1W > 0.f) {
+    float roomW = (float)(Layout::SurfaceW() - Layout::UiW()) * 0.92f, roomH = 250.f;    // left of the panel; height between the status windows and the commands
+    target = std::min(1.75f, std::max(1.f, std::min(roomW / l_ext1W, roomH / l_ext1H)));
+  }
+  float d = target - l_fitZoom;
+  if (std::fabs(d) > 0.0001f) { l_fitZoom += std::fabs(d) < 0.02f ? d : (d > 0 ? 0.02f : -0.02f); l_bCalcProjection = true; }
+}
+
 // once per frame (MenuPortSystem::internalUpdate): eases the landscape world shift, re-projects the MainCamera and moves the DSSA ortho camera
 void SceneCamera::LayoutUpdate() {
   Layout::Update();
+  if (l_wideBattle && Layout::GetBattleLayout() == Layout::BattleLayout::Large) FitBattleZoom();
   float sh = Layout::ShiftNdc();
   if (sh != l_shiftApplied) l_bCalcProjection = true;
   if (s_DSSAOrthoCamera && Layout::IsLandscape()) {
@@ -154,7 +194,17 @@ void SceneCamera::SetNear(float n) { s_nearClip = n; l_bCalcProjection = true; }
 void SceneCamera::SetFar(float f) { s_farClip = f; l_bCalcProjection = true; }
 void SceneCamera::SetViewAndCenterY(Rect view, float yOffset) {
   l_sceneH = 1.f;
-  if (view.height != 1.f) {
+  l_wideBattle = false;
+  if (view.height != 1.f && Layout::Wide() && Layout::GetBattleLayout() != Layout::BattleLayout::Band) {
+    l_wideBattle = true;
+    l_battleFrames = 0; l_fitZoom = 1.f; l_ext1W = l_ext1H = 0.f;
+    // battle camera (DS 4:3 band, black bars): in landscape the 3D view takes the whole surface at the same pixel scale (the projection continues the DS frustum
+    // up/down and to the sides, like DQIV-Recompiled's pc::wideBattleFrame); the band centre is ~ the surface centre (0.275 + 0.21 = 0.485)
+    float a = Layout::kDesignAspect;
+    float vy = 1.f - (1.f - view.y) * a / 0.5625f, vh = view.height * a / 0.5625f;
+    yOffset += 2.f * (vy + vh * 0.5f) - 1.f;           // keep the scene where the band had it (centre of the band = 0.31 of the surface height)
+    view = Rect(0.f, 0.f, 1.f, 1.f);
+  } else if (view.height != 1.f) {
     float a = Layout::Aspect(l_camera->aspect());
     view.y = 1.f - (1.f - view.y) * a / 0.5625f;
     view.height = view.height * a / 0.5625f;

@@ -30,6 +30,14 @@ miniunity::Rect WorldRect();
 inline float Aspect(float cameraAspect) { return (IsLandscape() && !Naive()) ? kDesignAspect : cameraAspect; }
 inline bool Wide() { return IsLandscape() && !Naive(); }
 
+// Battle view in landscape (cfg battle_layout=large|panorama|band|panel, battle_zoom=100..175 for panorama):
+//   large     whole surface, zoom auto-fitted to the monsters (measured once the battle has started, eased like DQIV-Recompiled), default
+//   panorama  whole surface, zoom = battle_zoom (default 150 %)
+//   panel     whole surface, no zoom (100 %)
+//   band      the original DS 4:3 band (full width, black bars)
+enum class BattleLayout { Large, Panorama, Panel, Band };
+BattleLayout GetBattleLayout();
+int BattleZoomPercent();
 // Landscape (full-surface world) only: while a menu window covers the panel the world is slid to the left so the party stays in the visible part.
 // 0 = centred, 1 = fully shifted (eased by Update, one call per frame).  ShiftNdc() = the NDC x offset to apply to world projections (<= 0).
 void NotePanel(const void* who, bool visible);   // MenuPortItem / MenuMessage report when their parts are shown/hidden/closed; panel is "open" while any is visible

@@ -1,5 +1,6 @@
 // game/GameLoop.cpp -- OWNER: WP3. Engine bring-up and the 30 Hz frame loop (docs 01 §1, 05 §0):
 //   input poll -> Update (TouchPad, MainLoop: GameUpdate) -> coroutines -> LateUpdate (MenuPortSystem: UnityRenderEvent) -> render -> present (swap interval 2).
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -14,6 +15,7 @@
 #include "game/CharaTest.hpp"
 #include "game/FxTest.hpp"
 #include "game/Levels.hpp"
+#include "game/NativeManager.hpp"
 #include "game/Sound.hpp"
 #include "miniunity.hpp"
 #include "native/packet_recorder.hpp"
@@ -28,7 +30,9 @@ using namespace miniunity;
 
 // ux0:data/dqv/dqvn<slot>.cfg  (written by tools/run_vita3k.sh, see platform/cfg.hpp)   shot_frames=300,600,900  -> ask Vita3K for a screenshot of those frames
 static std::vector<unsigned> g_shotFrames;
+static int g_battleSpeed = 1;
 static void LoadCfg() {
+  g_battleSpeed = std::min(4, std::max(1, Cfg::GetInt("battle_speed", 1)));
   std::string v = Cfg::Get("shot_frames");
   for (const char* p = v.c_str(); *p;) { g_shotFrames.push_back((unsigned)strtoul(p, (char**)&p, 10)); while (*p == ',' || *p == ' ') p++; }
 }
@@ -62,6 +66,16 @@ int dqv_game_run() {
   perf::LogMemory("boot");
   unsigned frame = 0;
   while (!Application::quitRequested) {
+    // battle_speed=1..4 (cfg): during battles (battle stage loaded) run the whole frame (GameUpdate, coroutines, MenuPort, fades) N times per displayed frame,
+    // like DQIV-Recompiled's battleBoost: the extra iterations skip Render/Present (no vsync wait) and advance Time by 1/30 s each so time-based host effects stay in step.
+    for (int extra = (NativeManager::InBattleStage() && g_battleSpeed > 1) ? g_battleSpeed - 1 : 0; extra > 0; extra--) {
+      vita_input::Poll();
+      Engine::BeginFrame();
+      Time::deltaTime = 1.f / 30.f; Time::time += 1.f / 30.f;
+      Engine::RunUpdate();
+      Engine::RunLateUpdate();
+      Engine::EndFrame();
+    }
     vita_platform::PollFrame();
     vita_input::Poll();
     Engine::BeginFrame();

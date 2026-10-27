@@ -22,6 +22,7 @@ public:
   static void Update();                     // uses TouchPad.m_press/m_toggle
   static void Update(int padPress, int padToggle);
   static MeshChara* GetMeshChara(int index) { return m_dssa[index]; }
+  static bool InBattleStage() { return m_camera_mode == 1; }          // landscape/battle_speed helpers (game/GameLoop.cpp, SceneCamera.cpp)
   static void ReleaseStage();
   static int GetIntEx() { return m_output[m_output_offset++]; }
   static float GetFloatEx() { return m_output_float[m_float_offset++]; }

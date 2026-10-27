@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <set>
+#include <algorithm>
 #include "platform/cfg.hpp"
 
 namespace Layout {
@@ -41,6 +42,15 @@ miniunity::Rect WorldRect() {
   float w = kPanelW / SurfaceW();
   return miniunity::Rect(PanelLeft() ? w : 0.f, 0.f, 1.f - w, 1.f);
 }
+
+BattleLayout GetBattleLayout() {
+  static BattleLayout v = [] {
+    std::string s = Cfg::Get("battle_layout", "large");
+    return s == "panorama" ? BattleLayout::Panorama : s == "panel" ? BattleLayout::Panel : s == "band" ? BattleLayout::Band : BattleLayout::Large;
+  }();
+  return v;
+}
+int BattleZoomPercent() { static int v = std::min(175, std::max(100, Cfg::GetInt("battle_zoom", 150))); return v; }
 
 static std::set<const void*> g_visible;
 static float g_shift;
