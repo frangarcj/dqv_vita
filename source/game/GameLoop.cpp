@@ -7,6 +7,7 @@
 #include <psp2/kernel/clib.h>
 #include "config.h"
 #include "game/DemoOverlay.hpp"
+#include "game/SoakStats.hpp"
 #include "game/FldTest.hpp"
 #include "game/Layout.hpp"
 #include "game/FieldTest.hpp"
@@ -69,12 +70,14 @@ int dqv_game_run() {
     Engine::Present();
     Engine::EndFrame();
     vita_platform::PaceFrame();
+    SoakStats::Tick(frame);
     ++frame;
     for (unsigned sf : g_shotFrames)
       if (sf == frame) { char msg[64]; snprintf(msg, sizeof(msg), "VITA3K_SCREENSHOT dqvn" DQVN_SLOT_STR "_f%05u", frame); sceClibPrintf("%s\n", msg); l_info("screenshot requested at frame %u", frame); }
     if ((frame % 300) == 0) {
       vita_platform::PaceStats ps = vita_platform::TakePaceStats();
       l_info("frame %u (%.1f s): %u frames in window, avg %.1f ms (%.1f Hz), worst %.1f ms", frame, Time::time, ps.frames, ps.avgMs, ps.avgMs > 0 ? 1000.f / ps.avgMs : 0.f, ps.maxMs);
+      SoakStats::Log(frame, ps);
     }
   }
   l_info("quit requested after %u frames", frame);

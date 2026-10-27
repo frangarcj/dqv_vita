@@ -5,6 +5,7 @@
 //   ui_name=FRAME:PORT                          answers the name-entry screen (InputName, WP4b) with "Tester": Send(2,len) + SendBytes(utf8).
 //   ui_cycle=FRAME:SCREEN_ID                    builds and closes that screen 10 times (UI-MEM lines in the log must stay flat: leak check)
 //   ui_tour=FRAME:ID,FRAME:ID,...               screenshots every listed screen in turn (build, DebugFill, shot dqvn<slot>_ui<ID>.jpg, close); FRAME = start frame of the tour
+//   ui_soak=FRAME:0                             endless loop over every screen (build, fill, 3 frames, close) from that frame on: memory soak (SoakStats / UI-MEM lines)
 //   ui_open=FRAME:SCREEN_ID[,...]               builds MenuPortItemTable screen SCREEN_ID on a spare port (28..31) at that frame, shown permanently (m_bIgnoreDrawRequset).
 // Nothing happens unless the cfg has these keys.  tools/run_vita3k.sh writes only shot_frames, so append the lines to the cfg by hand / with UI_CFG="..." (see script).
 #pragma once

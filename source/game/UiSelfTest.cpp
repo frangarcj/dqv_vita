@@ -14,7 +14,8 @@
 namespace UiSelfTest {
 
 struct Ev { int frame; int value; bool done; };
-static std::vector<Ev> s_press, s_open, s_tap, s_name, s_cycle, s_tour;
+static std::vector<Ev> s_press, s_open, s_tap, s_name, s_cycle, s_tour, s_soak;
+static int s_soakIdx = 0, s_soakT = -1; static MenuPortItem* s_soakItem; static short s_soakPort = 30;
 static int s_tourIdx = 0, s_tourStart = -1; static MenuPortItem* s_tourItem; static short s_tourPort = 31;
 static int s_cycleScreen = -1, s_cycleLeft = 0; static MenuPortItem* s_cycleItem; static short s_cyclePort = 31;
 static bool s_loaded;
@@ -39,6 +40,7 @@ static void Load() {
     if (!strncmp(line, "ui_press=", 9)) Parse(line + 9, s_press);
     else if (!strncmp(line, "ui_open=", 8)) Parse(line + 8, s_open);
     else if (!strncmp(line, "ui_tap=", 7)) Parse(line + 7, s_tap);
+    else if (!strncmp(line, "ui_soak=", 8)) Parse(line + 8, s_soak);
     else if (!strncmp(line, "ui_tour=", 8)) Parse(line + 8, s_tour);
     else if (!strncmp(line, "ui_cycle=", 9)) Parse(line + 9, s_cycle);
     else if (!strncmp(line, "ui_name=", 8)) Parse(line + 8, s_name);
@@ -69,6 +71,22 @@ void Tick(int frame) {
       it->SendBytes('T', 'e', 's', 't', 'e', 'r');
       l_info("UiSelfTest: name entry answer sent on port %d at frame %d", e.value, frame);
     }
+  if (!s_soak.empty() && frame >= s_soak[0].frame) {   // soak: endless loop over every screen of the table: build + fill, 3 frames shown, close, next
+    static const int ids[] = { 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,
+                               56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101 };
+    const int n = (int)(sizeof(ids) / sizeof(ids[0]));
+    if (s_soakT < 0) s_soakT = 0;
+    int id = ids[s_soakIdx % n];
+    if (s_soakT == 0) {
+      s_soakItem = dynamic_cast<MenuPortItem*>(MenuPort::CreateMenuPort(s_soakPort, 1, (short)id));
+      if (s_soakItem) { MenuPortSystem::s_ports[s_soakPort] = s_soakItem; s_soakItem->m_bIgnoreDrawRequset = true; s_soakItem->DebugFill(); s_soakItem->SetVisible(true); }
+    } else if (s_soakT >= 3) {
+      if (s_soakItem) { s_soakItem->Close(); delete s_soakItem; MenuPortSystem::s_ports[s_soakPort] = nullptr; s_soakItem = nullptr; }
+      s_soakIdx++; s_soakT = -1;
+      if (s_soakIdx % n == 0) l_info("UiSelfTest: soak pass %d complete", s_soakIdx / n);
+    }
+    if (s_soakT >= 0) s_soakT++;
+  }
   if (s_tourIdx < (int)s_tour.size() && frame >= s_tour[s_tourIdx].frame) {     // tour: per screen 14 frames: build+fill, screenshot after 8, close after 12
     if (s_tourStart < 0) s_tourStart = frame;
     int t = frame - s_tourStart, id = s_tour[s_tourIdx].value;
