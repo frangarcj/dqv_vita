@@ -1,5 +1,0 @@
-#input newgame_cabin.txt
-#shots 1250,1400,1550,1700,1900
-#dur 140
-delay 1150
-slimetouch

@@ -142,6 +142,7 @@ void Field::SetColor(Color color) {
 
 void Field::SetScale(float scale) {
   if (!m_camera) return;
+  { static float last = -1.f; if (std::fabs(scale - last) > 0.02f) { last = scale; l_info("Field::SetScale %.3f", scale); } }
   m_camera->orthographicSize = m_orthoOriginalSize * scale;
   for (FloatingObject& item : m_floating) item.SetScale(scale);
   m_bScaling = scale > 1.f;
