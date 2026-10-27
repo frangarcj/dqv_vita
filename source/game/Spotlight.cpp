@@ -1,4 +1,5 @@
 // game/Spotlight.cpp -- OWNER: WP6. Line-by-line port of Spotlight.cs.
+#include "game/Layout.hpp"
 #include "game/Spotlight.hpp"
 
 #include "game/MainLoop.hpp"
@@ -87,7 +88,7 @@ GameObject* Spotlight::RemakePolygon(GameObject*& poly, float radius, Vector2 po
 
 void Spotlight::RemakeVertices(Mesh* mesh, float radius, Vector2 pos) {
   float num = (radius + 10.f) * (1.f / 256.f);
-  float num2 = num * MainLoop::m_camera->aspect();
+  float num2 = num * Layout::Aspect(MainLoop::m_camera->aspect());
   float x = pos.x, y = pos.y;
   mesh->vertices = {
     Vector3(-1.f, 1.f, 0.f), Vector3(1.f, 1.f, 0.f), Vector3(1.f, -1.f, 0.f), Vector3(-1.f, -1.f, 0.f),

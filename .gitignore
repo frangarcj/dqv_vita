@@ -18,3 +18,4 @@ __pycache__/
 tools/convert/test_pack
 build-host/
 tools/.venv/
+build-*/

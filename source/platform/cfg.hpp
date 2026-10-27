@@ -6,6 +6,7 @@
 //   autostart=1           shorthand: any button/idle = tap on the logos (debug)
 #pragma once
 #include <string>
+// layout=landscape|split|portrait (default landscape: 960x544 world + 408x544 UI panel, see game/Layout.hpp);  ui_side=left|right;  land_naive=1 (debug)
 namespace Cfg {
 void Load();                                          // idempotent
 std::string Get(const char* key, const char* def = "");

@@ -1,4 +1,5 @@
 #include "game/DemoOverlay.hpp"
+#include "game/Layout.hpp"
 #include "config.h"
 #include "miniunity.hpp"
 #include "utils/logger.h"
@@ -177,6 +178,7 @@ bool Flag(const char* path) { FILE* f = fopen(path, "r"); if (f) { fclose(f); re
 
 void Create() {
   if (Flag(DATA_PATH "rendertest" DQVN_SLOT_STR ".on")) { CreateRenderTest(); return; }
+  if (Layout::IsLandscape()) return;                  // landscape: the world covers the surface, nothing is drawn behind it (dev aid for the pillar-boxed portrait surface)
   GameObject* camGo = new GameObject("DemoCamera");
   Camera* cam = camGo->AddComponent<Camera>();
   cam->orthographic = true; cam->orthographicSize = Screen::height * 0.5f; cam->nearClipPlane = 0.3f; cam->farClipPlane = 1000.f;

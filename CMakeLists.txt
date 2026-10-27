@@ -54,6 +54,12 @@ option(DQV_DEV_TOOLS "Compile the developer test scenes / scripted UI" ${DQV_DEV
 if (DQV_DEV_TOOLS)
   add_definitions(-DDQV_DEV_TOOLS)
 endif()
+# Landscape prototype (re/arch/07_LANDSCAPE.md): 960x544 logical surface, UI in a 408x544 panel (source/game/Layout.hpp)
+# Landscape layout is a RUNTIME setting (layout=landscape|split|portrait, default landscape); OFF = kill switch, portrait only.
+option(DQVN_LANDSCAPE "Allow the landscape layouts (runtime cfg layout=)" ON)
+if (NOT DQVN_LANDSCAPE)
+  add_definitions(-DDQVN_NO_LANDSCAPE)
+endif()
 option(DQV_TRACE_LINK "Debug: log cross-module symbol resolution" OFF)
 if (DQV_TRACE_LINK)
   add_definitions(-DDQV_TRACE_LINK)

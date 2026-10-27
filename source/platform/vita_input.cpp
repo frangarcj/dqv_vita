@@ -15,6 +15,7 @@
 #include "miniunity.hpp"
 #include "pack/dqv_pack.h"
 #include "platform/cfg.hpp"
+#include "game/Layout.hpp"
 #include "utils/logger.h"
 
 using namespace miniunity;
@@ -22,7 +23,7 @@ using namespace miniunity;
 /*
  * Input script (headless emulator runs: Vita3K key injection does not reach the guest).  File: ux0:data/dqv/input_script<slot>.txt (read when it exists).
  * One event per line, `#` comments.  <frame> = number of rendered frames so far (frame 0 = first Poll).  Buttons: up down left right l r cross circle triangle
- * square start select r3.  Touch coordinates are LOGICAL surface pixels (408x544, origin bottom-left).
+ * square start select r3.  Touch coordinates are UI-PANEL pixels (408x544, origin bottom-left; in landscape the panel offset is added), so portrait scripts keep working.
  *     <F> down  <btn> [<btn>...]        hold buttons from frame F      <F> up <btn>...          release them
  *     <F> tap   <btn>[,<btn>] [n=2]     press for n frames              <F>-<T>/<P> tap <btn>    repeat every P frames from F to T
  *     <F> touch <x> <y> [n=3]           finger down at (x,y) for n frames and lift (a tap)      <F>-<T>/<P> touch <x> <y> [n]
@@ -94,10 +95,10 @@ static void LoadScript() {
         unsigned m = ParseButtons(w[2]); int n = w.size() > 3 ? atoi(w[3].c_str()) : 2;
         Add(fr, A_BTN_ON, m); Add(fr + std::max(n, 1), A_BTN_OFF, m);
       } else if (cmd == "touch" && w.size() >= 4) {
-        float x = (float)atof(w[2].c_str()), y = (float)atof(w[3].c_str()); int n = w.size() > 4 ? atoi(w[4].c_str()) : 3;
+        float x = (float)atof(w[2].c_str()) + Layout::UiPixelX0(), y = (float)atof(w[3].c_str()); int n = w.size() > 4 ? atoi(w[4].c_str()) : 3;
         Add(fr, A_TOUCH, 0, x, y); Add(fr + std::max(n, 1), A_TOUCH_UP);
       } else if (cmd == "drag" && w.size() >= 6) {
-        float x0 = (float)atof(w[2].c_str()), y0 = (float)atof(w[3].c_str()), x1 = (float)atof(w[4].c_str()), y1 = (float)atof(w[5].c_str());
+        float ox = Layout::UiPixelX0(); float x0 = (float)atof(w[2].c_str()) + ox, y0 = (float)atof(w[3].c_str()), x1 = (float)atof(w[4].c_str()) + ox, y1 = (float)atof(w[5].c_str());
         int n = w.size() > 6 ? atoi(w[6].c_str()) : 10; n = std::max(n, 2);
         for (int i = 0; i < n; i++) Add(fr + i, A_TOUCH, 0, x0 + (x1 - x0) * i / (n - 1), y0 + (y1 - y0) * i / (n - 1));
         Add(fr + n, A_TOUCH_UP);
@@ -170,18 +171,18 @@ void Init() {
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
   sceTouchEnableTouchForce(SCE_TOUCH_PORT_FRONT);
   g_swapConfirm = Cfg::Get("confirm") == "circle";
-  g_state.pointerX = DQV_LOGICAL_W * 0.5f; g_state.pointerY = DQV_LOGICAL_H * 0.5f;
+  g_state.pointerX = Layout::SurfaceW() * 0.5f; g_state.pointerY = Layout::SurfaceH() * 0.5f;
   LoadScript();
 }
 void SetPreGame(bool pre) { g_preGame = pre; }
 
 bool TouchToLogical(int rawX, int rawY, float* lx, float* ly) {
   float sx = (float)(rawX / 2), sy = (float)(rawY / 2);           // display pixels (integer division: raw 1087 -> 543), origin top-left
-  float x = (sx - DQV_VIEW_X0);
-  float y = (float)(DQV_LOGICAL_H - 1) - (sy - DQV_VIEW_Y0);      // Unity origin bottom-left
+  float x = (sx - Layout::ViewX0());
+  float y = (float)(Layout::SurfaceH() - 1) - (sy - Layout::ViewY0());      // Unity origin bottom-left
   if (lx) *lx = x;
   if (ly) *ly = y;
-  return x >= 0 && x < DQV_LOGICAL_W && y >= 0 && y < DQV_LOGICAL_H;
+  return x >= 0 && x < Layout::SurfaceW() && y >= 0 && y < Layout::SurfaceH();
 }
 
 // 8-way direction from a stick vector (deadzone 56/128, 22.5 degree sectors like c_padDirTable)
@@ -230,7 +231,7 @@ static void FeedTouch(const Sample* smp, int n) {
   Input::touchCount = 0;
   Touch& t = Input::touches[0];
   float dt = Time::deltaTime;
-  const float tapSlop = 8.f * (float)DQV_LOGICAL_W / 450.f;       // TouchPad.s_AnyThreshold = 8 UI units (450 units across the surface)
+  const float tapSlop = 8.f * (float)Layout::UiW() / 450.f;       // TouchPad.s_AnyThreshold = 8 UI units (450 units across the surface)
   if (g_pendingEnd) {                      // second half of a sub-frame tap
     g_pendingEnd = false; g_active = false;
     t.phase = TouchPhase::Ended; t.position = g_pos; t.deltaPosition = Vector2(); t.deltaTime = dt; t.tapCount = 1; Input::touchCount = 1;
@@ -289,8 +290,8 @@ void Poll() {
     if (b & SCE_CTRL_RIGHT) dx += 0.6f;
     if (b & SCE_CTRL_UP) dy -= 0.6f;
     if (b & SCE_CTRL_DOWN) dy += 0.6f;
-    g_state.pointerX = std::fmin(std::fmax(g_state.pointerX + dx * 9.f, 0.f), (float)DQV_LOGICAL_W - 1.f);
-    g_state.pointerY = std::fmin(std::fmax(g_state.pointerY - dy * 9.f, 0.f), (float)DQV_LOGICAL_H - 1.f);   // stick down = screen down = smaller y (origin bottom-left)
+    g_state.pointerX = std::fmin(std::fmax(g_state.pointerX + dx * 9.f, 0.f), (float)Layout::SurfaceW() - 1.f);
+    g_state.pointerY = std::fmin(std::fmax(g_state.pointerY - dy * 9.f, 0.f), (float)Layout::SurfaceH() - 1.f);   // stick down = screen down = smaller y (origin bottom-left)
     ShowCursor(true, g_state.pointerX, g_state.pointerY);
     smp[ns++] = { (b & (SCE_CTRL_CROSS | SCE_CTRL_CIRCLE)) != 0, g_state.pointerX, g_state.pointerY };
     g_state.held = 0;
@@ -298,7 +299,7 @@ void Poll() {
     g_state.held = ButtonsToPad(b, lx, ly, rx);
     // pre-game (logos, title): a face button taps the screen centre for two frames
     if (g_preGame && (edge & (SCE_CTRL_CROSS | SCE_CTRL_CIRCLE | SCE_CTRL_TRIANGLE | SCE_CTRL_SQUARE))) g_synthTap = 2;
-    if (g_synthTap > 0) { g_synthTap--; smp[ns++] = { true, DQV_LOGICAL_W * 0.5f, DQV_LOGICAL_H * 0.5f }; g_state.held = 0; }
+    if (g_synthTap > 0) { g_synthTap--; smp[ns++] = { true, Layout::SurfaceW() * 0.5f, Layout::SurfaceH() * 0.5f }; g_state.held = 0; }
   }
   if (ns == 0 && g_sTouchDown) smp[ns++] = { true, g_sX, g_sY };
   if (ns == 0) {

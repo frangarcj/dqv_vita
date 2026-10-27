@@ -1,4 +1,5 @@
 // game/MenuMessage.cpp -- OWNER: WP4a.  C# source: re/cs_out/Assembly-CSharp/MenuMessage.cs
+#include "game/Layout.hpp"
 #include "game/MenuMessage.hpp"
 #include "game/Fade.hpp"
 #include "game/Global.hpp"
@@ -55,7 +56,7 @@ MenuMessage::MenuMessage(short port) : MenuPort(port) {
   }
   SetCanvasMesh((short)0);
   // the handshake: native TextureWriter::Create(glTexId, format, 512, 512, flag) (02 §D "Text canvas texture")
-  SendInts((int)m_tex->GetNativeTextureID(), (int)m_tex->format, m_tex->width, m_tex->height, (MainLoop::m_camera->aspect() > 0.74f) ? 1 : 0);
+  SendInts((int)m_tex->GetNativeTextureID(), (int)m_tex->format, m_tex->width, m_tex->height, (Layout::Aspect(MainLoop::m_camera->aspect()) > 0.74f) ? 1 : 0);
   l_info("MenuMessage: canvas texture gl=%u fmt=%d %dx%d sent to native on port %d", m_tex->GetNativeTextureID(), (int)m_tex->format, m_tex->width, m_tex->height, (int)port);
 }
 
@@ -77,7 +78,7 @@ void MenuMessage::SetCanvasMesh(int indent, Vector2 cursor, float canvasYDif, fl
   Vector2 array2[4];
   Bounds bounds = OwnMesh(m_window->gameObject->GetComponent<MeshFilter>())->bounds;
   float num = (float)MenuParts::s_info[4].m_dps;
-  float num2 = canvasYDif * 450.f / (float)Screen::width;
+  float num2 = canvasYDif * 450.f / (float)(Layout::Wide() ? Layout::UiW() : Screen::width);
   float num3 = bounds.size().x - num * 1.5f;
   float num4 = bounds.size().z - num * 2.f - num2;
   array[0].Set(bounds.min().x + num * 0.5f, 4.f, bounds.min().z + num + num4 - num2);
@@ -103,6 +104,7 @@ void MenuMessage::SetCanvasMesh(int indent, Vector2 cursor, float canvasYDif, fl
 void MenuMessage::Close() { Debug::LogError("Don't Close."); }
 
 void MenuMessage::SetVisible(bool bShow) {
+  Layout::NotePanel(this, bShow);
   m_window->renderer()->enabled = bShow;
   m_canvas->renderer()->enabled = bShow;
   if (!bShow) {

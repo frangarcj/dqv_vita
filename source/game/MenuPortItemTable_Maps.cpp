@@ -1,4 +1,5 @@
 // game/MenuPortItemTable_Maps.cpp -- OWNER: WP4b.  C# source: re/cs_out/Assembly-CSharp/MenuPortItemTable.cs (first pass by tools/menu_cs2cpp.py, then fixed by hand)
+#include "game/Layout.hpp"
 #include "game/MenuPortItemTable.hpp"
 #include "game/MeshChara.hpp"
 #include "game/MainLoop.hpp"
@@ -218,7 +219,7 @@ MenuPortItem* MenuPortItemTable::Make_MonsterEncyclopedia(short port, short type
 		num++;
 	}
 	Sub_BackButton(menuPortItem)->transform()->SetParent(menuParts->transform());
-	float num3 = 0.89f * Camera::main()->aspect();
+	float num3 = 0.89f * Layout::Aspect(Camera::main()->aspect());
 	GameObject* gameObject = new GameObject();
 	MeshFilter* meshFilter = gameObject->AddComponent<MeshFilter>();
 	Mesh* mesh = OwnMesh(meshFilter);

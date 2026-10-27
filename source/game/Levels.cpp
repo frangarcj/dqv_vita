@@ -5,6 +5,7 @@
 
 #include "game/Boot.hpp"
 #include "game/MainLoop.hpp"
+#include "game/Layout.hpp"
 #include "game/TouchPad.hpp"
 #include "miniunity.hpp"
 #include "utils/logger.h"
@@ -31,6 +32,7 @@ void BuildLevel0() {
   Camera* mc = menu->AddComponent<Camera>();
   mc->orthographic = true; mc->orthographicSize = 400.f; mc->nearClipPlane = 1.f; mc->farClipPlane = 200.f;
   mc->clearFlags = CameraClearFlags::Depth; mc->depth = 1.f; mc->cullingMask = 256;
+  mc->rect = Layout::UiRect();
   menu->AddComponent<TouchPad>();
 
   GameObject* main = new GameObject("MainCamera");
@@ -41,6 +43,7 @@ void BuildLevel0() {
   Camera* c = main->AddComponent<Camera>();
   c->orthographic = false; c->fieldOfView = 20.f; c->nearClipPlane = 5.f; c->farClipPlane = 100.f;
   c->clearFlags = CameraClearFlags::Depth; c->backgroundColor = Color(0.192f, 0.302f, 0.475f, 0.0196f); c->depth = -1.f; c->cullingMask = 1;
+  c->rect = Layout::WorldRect();
   main->AddComponent<MainLoop>();
   l_info("Levels: level0 built (MenuCamera + TouchPad, MainCamera + MainLoop)");
 }

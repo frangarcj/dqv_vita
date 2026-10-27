@@ -8,6 +8,7 @@
 #include "config.h"
 #include "game/DemoOverlay.hpp"
 #include "game/FldTest.hpp"
+#include "game/Layout.hpp"
 #include "game/FieldTest.hpp"
 #include "game/BattleTest.hpp"
 #include "game/CharaTest.hpp"
@@ -32,8 +33,8 @@ static void LoadCfg() {
 }
 
 int dqv_game_run() {
-  if (!Engine::Init(DQV_LOGICAL_W, DQV_LOGICAL_H, DQV_VIEW_X0, DQV_VIEW_Y0, false)) return -1;
-  l_success("Engine::Init: logical surface %dx%d at (%d,%d)", DQV_LOGICAL_W, DQV_LOGICAL_H, DQV_VIEW_X0, DQV_VIEW_Y0);
+  if (!Engine::Init(Layout::SurfaceW(), Layout::SurfaceH(), Layout::ViewX0(), Layout::ViewY0(), false)) return -1;
+  l_success("Engine::Init: layout %d, logical surface %dx%d at (%d,%d)", (int)Layout::GetMode(), Layout::SurfaceW(), Layout::SurfaceH(), Layout::ViewX0(), Layout::ViewY0());
   Resources::Init(PACK_PATH);
   vita_platform::Init();
 #ifdef DQV_DEV_TOOLS
