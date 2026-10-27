@@ -146,30 +146,53 @@ void InputName::PadUpdate() {
   int num = m_mojisLen >> m_shiftNum;
   auto valid = [&](int i) { return i >= 0 && i < num && i < (int)m_chars.size() && m_chars[i] != nullptr && m_mojis[i] != C_NA; };
   if (!valid(m_padFocus)) { m_padFocus = 0; while (m_padFocus < num && !valid(m_padFocus)) m_padFocus++; }
+  auto etcOk = [&](int id) { return id >= 1 && id <= 8 && id != 4 && id != 5 && (int)m_etc.size() >= id && m_etc[id - 1] && (id != 8 || !m_bDisableBack); };
+  if (m_padZone && !etcOk(m_padZone)) m_padZone = 0;
   if (dx || dy) {
-    int cols = 5, rows = (num + cols - 1) / cols, c = m_padFocus % cols, r = m_padFocus / cols;
-    for (int guard = 0; guard < 40; guard++) {
-      c = (c + dx + cols) % cols; r = (r + dy + rows) % rows;
-      if (valid(r * cols + c)) { m_padFocus = r * cols + c; break; }
+    const int cols = 5, rows = (num + cols - 1) / cols;
+    int c = m_padFocus % cols, r = m_padFocus / cols, zone = m_padZone;
+    if (zone == 0) {
+      if (dy < 0 && r == 0) zone = c <= 2 ? 1 : 2;                                  // up from the top row: the page tabs
+      else if (dy > 0 && r == rows - 1) zone = c <= 1 ? 3 : 6;                      // down from the last row: Shift / Delete
+      else {
+        for (int guard = 0; guard < 40; guard++) {
+          c = (c + dx + cols) % cols; r = (r + dy + rows) % rows;
+          if (valid(r * cols + c)) { m_padFocus = r * cols + c; break; }
+        }
+      }
+    } else {
+      auto gridAt = [&](int row, int col) { int i = row * cols + col; if (valid(i)) return i; for (int k = 0; k < cols; k++) if (valid(row * cols + k)) return row * cols + k; return m_padFocus; };
+      switch (zone) {
+        case 1: if (dx > 0) zone = 2; else if (dy > 0) { zone = 0; m_padFocus = gridAt(0, 0); } break;
+        case 2: if (dx < 0) zone = 1; else if (dy > 0) { zone = 0; m_padFocus = gridAt(0, 3); } break;
+        case 3: if (dx > 0) zone = 6; else if (dy < 0) { zone = 0; m_padFocus = gridAt(rows - 1, 0); } else if (dy > 0) zone = 7; break;
+        case 6: if (dx < 0) zone = 3; else if (dy < 0) { zone = 0; m_padFocus = gridAt(rows - 1, 4); } else if (dy > 0) zone = etcOk(8) ? 8 : 7; break;
+        case 7: if (dx > 0 && etcOk(8)) zone = 8; else if (dy < 0) zone = 3; break;
+        case 8: if (dx < 0) zone = 7; else if (dy < 0) zone = 6; break;
+      }
+      if (!etcOk(zone) && zone) zone = m_padZone;
     }
-    Sound::PlaySE(300);
+    if (zone != m_padZone || true) { m_padZone = zone; Sound::PlaySE(300); }
   }
   // scroll so that the focused row is visible (same maths as the knob drag in Update)
-  {
+  if (m_padZone == 0) {
     int r = m_padFocus / 5;
     float rootZ = std::fmin(std::fmax(BTN_Y_SPAN * (float)(r - 1), 0.f), m_tail > 0.f ? m_tail : 0.f);
     m_root->setPosition(Vector3(0.f, 0.f, rootZ));
     if (m_nobu && m_tail > 0.f) { Vector3 lp = m_nobu->transform()->localPosition; lp.y = m_scrU - rootZ / m_tail * (m_scrU - m_scrD); m_nobu->transform()->localPosition = lp; }
   }
-  MenuParts* focus = valid(m_padFocus) ? m_chars[m_padFocus] : nullptr;
+  MenuParts* focus = (m_padZone == 0 && valid(m_padFocus)) ? m_chars[m_padFocus] : nullptr;
   if ((t & 0x200) && focus) { m_hit = focus; ApplyAction(11, focus); Sound::PlaySE(300); m_hit = nullptr; }
+  else if ((t & 0x200) && m_padZone) { ApplyAction(m_padZone, nullptr); Sound::PlaySE(300); }               // Cross on a function button
   if (t & 0x1000) { ApplyAction(6, nullptr); Sound::PlaySE(300); }                    // Square: delete
   if (t & 0x800) { ApplyAction(3, nullptr); Sound::PlaySE(300); }                     // Triangle: shift
   if (t & 0x10) ApplyAction(1, nullptr);                                              // L: alphabet page
   if (t & 0x20) ApplyAction(2, nullptr);                                              // R: accent page
   if (TouchPad::m_bToggleESC) { TouchPad::m_bToggleESC = false; ApplyAction(7, nullptr); }   // Start (= Escape key in vita_input): enter
   if ((t & 0x400) && !m_bDisableBack) { m_status = -1; Sound::PlaySE(300); }          // Circle: back
-  PadFocus::ShowMarker(m_status == 9 ? nullptr : (valid(m_padFocus) ? m_chars[m_padFocus] : nullptr));
+  if (m_status == 9) PadFocus::ShowMarker(nullptr);
+  else if (m_padZone) PadFocus::ShowMarker(m_etc[m_padZone - 1]);                      // function buttons: MenuCamera
+  else PadFocus::ShowMarker(valid(m_padFocus) ? m_chars[m_padFocus] : nullptr, m_cam);   // grid keys are drawn by the keyboard camera (layer 10), clipped to its viewport
 }
 
 void InputName::Update() {

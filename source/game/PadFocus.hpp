@@ -4,6 +4,7 @@
 // button, L / R = buttons coded as pad-left / pad-right (page arrows), Triangle / Square = buttons coded X / Y.  While a screen owns the focus, the
 // directional / A / B bits are masked out of the pad word handed to libdq5core (NativeManager) so the same press does not also walk the hero / talk.
 #pragma once
+namespace miniunity { class Camera; }
 class MenuPortItem; class MenuParts;
 namespace PadFocus {
 void BeginFrame();                       // MenuPortSystem, before the ports update (Circle -> TouchPad::m_bToggleESC for the previous owner's cancel button)
@@ -13,7 +14,7 @@ bool Owns();                             // a screen owns the pad this frame
 void Mask(int& press, int& toggle);      // remove the bits the focus consumed from the pad word handed to libdq5core (modal keyboard: everything)
 void Reset();
 void Modal();                            // a host-side widget (InputName keyboard) drives the pad itself this frame: the generic focus yields and the walking bits stay masked
-void ShowMarker(MenuParts* b);           // draw / hide (nullptr) the yellow focus rectangle around a button
+void ShowMarker(MenuParts* b, miniunity::Camera* cam = nullptr);           // draw / hide (nullptr) the yellow focus rectangle around a button; `cam` = the camera that renders the button (default MenuCamera; InputName keys use the keyboard camera), the rect is clipped to that camera's pixel rect
 
 extern int s_lastOwnerPort;
 }

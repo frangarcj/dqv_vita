@@ -22,7 +22,7 @@ static GameObject* s_bar[4];
 static int s_modalFrame = -10;
 void Modal() { s_modalFrame = Time::frameCount; }
 static bool ModalRecent() { return Time::frameCount - s_modalFrame <= 1; }
-void ShowMarker(MenuParts* b) {
+void ShowMarker(MenuParts* b, Camera* camArg) {
   if (!s_bar[0]) {
     GameObject* camGo = new GameObject("PadFocusCamera");
     Camera* cam = camGo->AddComponent<Camera>();
@@ -44,13 +44,18 @@ void ShowMarker(MenuParts* b) {
   bool on = b != nullptr;
   float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
   if (b) {
-    Camera* cam = UiCameras::ForLayer(b->gameObject->layer);       // the camera that actually draws this button (dialogue camera in landscape)
+    Camera* cam = camArg ? camArg : UiCameras::ForLayer(b->gameObject->layer);       // camArg = InputName keyboard camera; otherwise the camera that actually draws this button (UiCameras)
     BoxCollider* bc = b->gameObject->GetComponent<BoxCollider>();
     if (bc && cam) {
       Vector3 c = bc->center, e(bc->size.x * 0.5f, 0.f, bc->size.z * 0.5f);
       Transform* t = b->transform();
       Vector3 p0 = cam->WorldToScreenPoint(t->TransformPoint(c - e)), p1 = cam->WorldToScreenPoint(t->TransformPoint(c + e));
       x0 = std::fmin(p0.x, p1.x); x1 = std::fmax(p0.x, p1.x); y0 = std::fmin(p0.y, p1.y); y1 = std::fmax(p0.y, p1.y);
+      if (camArg) {                                                   // clip to the camera's viewport (the keyboard list scrolls under its frame)
+        Rect pr = cam->pixelRect();
+        float cx0 = std::fmax(x0, pr.x), cx1 = std::fmin(x1, pr.x + pr.width), cy0 = std::fmax(y0, pr.y), cy1 = std::fmin(y1, pr.y + pr.height);
+        if (cx1 - cx0 < 6.f || cy1 - cy0 < 6.f) on = false; else { x0 = cx0; x1 = cx1; y0 = cy0; y1 = cy1; }
+      }
     } else on = false;
   }
   const float th = 3.f;

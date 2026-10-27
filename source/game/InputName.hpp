@@ -48,6 +48,7 @@ private:
   bool m_bDisableBack = false;
   std::string m_etcText[7];
   int m_padFocus = 0, m_padHold = 0;
+  int m_padZone = 0;                                     // 0 = a key of the grid (m_padFocus), else the id of the focused function button (1/2 page tabs, 3 shift, 6 delete, 7 enter, 8 back)
 
   MenuParts* MakeNameButton(Vector3 bpos, int bid, Transform* prt);
   std::string MakeDispName(const std::u16string& str);
