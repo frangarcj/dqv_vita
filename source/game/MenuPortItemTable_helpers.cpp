@@ -58,6 +58,8 @@ const MenuPortItemTable::NAME_BUTTON_PARAM MenuPortItemTable::name_button_param[
 #include "game/TouchPad.hpp"
 #include <algorithm>
 #include <cfloat>
+#include "game/UiCameras.hpp"
+#include "game/Layout.hpp"
 
 MenuPortItemTable::BattleBar::BattleBar(std::shared_ptr<MenuParts::IBar> bar) : m_bar(bar) {
   m_intChanger = [this](int value) { m_bar->m_intChanger(m_value = value); };
@@ -138,7 +140,7 @@ void MenuPortItemTable::MonsterNamePlate::ReceiveParameters(short code) {
       if ((num4 & num5) != 0) {
         Vector3 position = NativeManager::GetMeshChara((int)num6)->m_chara->transform->position();
         position = MainLoop::m_camera->WorldToScreenPoint(position);
-        position = TouchPad::m_camera->ScreenToWorldPoint(position);
+        position = UiCameras::PlateCamera()->ScreenToWorldPoint(position);      // landscape: the full-surface camera the plates are drawn with
         if (num2 > position.x) num2 = position.x;
         if (num < position.x) num = position.x;
         m_yPos = position.z;

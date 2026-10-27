@@ -48,6 +48,7 @@ Camera* Boot() {
 }
 bool BootPhase() { return BootEnabled() && (s_creatingBoot || s_bootPorts > 0); }
 Camera* Status() { if (!g_status) g_status = Make("BattleStatusCamera", kStatusLayer, 0.95f); return g_status; }
+Camera* PlateCamera() { return Layout::Wide() ? Status() : TouchPad::m_camera; }
 Camera* ForLayer(int layer) { return layer == kBootLayer && g_boot ? g_boot : layer == kDialogueLayer && g_dialogue ? g_dialogue : layer == kStatusLayer && g_status ? g_status : TouchPad::m_camera; }
 
 void Retag(Transform* t, int layer) {

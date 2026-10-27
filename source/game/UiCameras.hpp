@@ -13,6 +13,7 @@ constexpr int kStatusLayer = 20, kDialogueLayer = 21, kBootLayer = 22;
 bool DialogueEnabled();
 Camera* Dialogue();                          // nullptr when disabled
 Camera* Status();
+Camera* PlateCamera();                       // camera the monster name plates / marks are placed with: the full-surface Status camera in landscape (Layout::Wide), else the MenuCamera
 Camera* ForLayer(int layer);                 // camera that draws objects of this layer (the MenuCamera for everything else)
 void Retag(Transform* root, int layer);      // layer of root and all its descendants
 void RetagFrom(Transform* root, int fromLayer, int layer);   // only the objects that are on fromLayer

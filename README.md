@@ -76,7 +76,8 @@ Install `dqvn.vpk` (from the [Releases](../../releases) page, or build it yourse
 | `boot_centre` | `1` (default), `0` | landscape: title / start menus / save slots / name entry centred on the screen instead of in the right panel |
 | `world_shift` | `0` (default), `1` | `1` = the world slides left by half a panel while a panel menu is open (off by default: nothing moves for dialogues and menus) |
 | `battle_shift` | `1` (default), `0` | landscape battles: fixed slide of the 3D view to the left of the panel for the whole battle |
-| `battle_face_scale` | `100` (default)..`300` | landscape battles: scale of the party face icons only (the status boxes keep their size). Off by default: there is no room above the icons (they start at the screen top), larger values are clipped - see 07_LANDSCAPE.md §11 |
+| `battle_face_scale` | `100`..`300` (default 250) | landscape battles: scale of the party face icons only (each centred over its box, bottom edge on the box top) |
+| `battle_status_y` | `0`..`120` (default 45) | landscape battles: the whole party status row (faces, boxes, action labels) is moved down by this many pixels |
 | `field_patch` | `1` (default), `0` | landscape: patch libdq5core so the world map draws a 59-column tile block (needed for the full 960 px width); `0` = limit the camera instead |
 
 ## Controls

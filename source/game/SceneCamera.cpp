@@ -115,9 +115,15 @@ static void CalcProjection() {
   }
 }
 
-// layout "large" (DQIV-Recompiled battleZoomToFit): the monsters' screen extent is measured while the battle opens (union over the first 90 frames, normalised to
-// zoom 1), then the zoom that fills the space left of the panel / above the commands is eased in (0.02 per frame like DualScreen.cpp:94).
+// layout "large" (DQIV-Recompiled DualScreen.cpp battleZoomToFit / zoom = (commandsTop - windowsBottom) / monster height, clamped 0.7..2, eased 0.02 per frame):
+// the monsters' screen extent is measured while the battle opens (union over frames 8..90, normalised to zoom 1 about the zoom anchor = the monsters' feet line and the
+// centre of the area left of the panel), then the zoom that keeps them inside the free space is eased in: horizontally between the screen edge and the panel /
+// status block (x < 540), vertically between the name-plate band under the top edge (46 px) and the bottom edge. The status row and the command panel are on the right,
+// so only the horizontal room matters for them; with `battle_shift=0` the room would be the whole width minus the panel.
+static float g_fitX0, g_fitX1, g_fitY0, g_fitY1;
 static void FitBattleZoom() {
+  const float sw = (float)Layout::SurfaceW(), sh = (float)Layout::SurfaceH();
+  const float cx = sw * 0.5f * (1.f + Layout::ShiftNdc()), feet = sh * 0.75f;      // anchor: x of the world centre, feet line = NDC y -0.5
   l_battleFrames++;
   if (l_battleFrames <= 90 && l_battleFrames >= 8 && MainLoop::m_camera) {
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
@@ -127,15 +133,26 @@ static void FitBattleZoom() {
       for (const Vector3& v : mc->m_meshFilter->sharedMesh->vertices) {
         Vector3 s = MainLoop::m_camera->WorldToScreenPoint(mc->m_chara->transform->TransformPoint(v));
         if (s.z <= 0.f) continue;
-        x0 = std::min(x0, s.x); x1 = std::max(x1, s.x); y0 = std::min(y0, s.y); y1 = std::max(y1, s.y);
+        float px = s.x, py = sh - s.y;                                               // pixels, origin top-left
+        x0 = std::min(x0, px); x1 = std::max(x1, px); y0 = std::min(y0, py); y1 = std::max(y1, py);
       }
     }
-    if (x1 > x0 && y1 > y0) { l_ext1W = std::max(l_ext1W, (x1 - x0) / l_fitZoom); l_ext1H = std::max(l_ext1H, (y1 - y0) / l_fitZoom); }
+    if (x1 > x0 && y1 > y0) {                                                       // normalise to zoom 1 about (cx, feet)
+      float z = l_fitZoom;
+      float nx0 = cx + (x0 - cx) / z, nx1 = cx + (x1 - cx) / z, ny0 = feet + (y0 - feet) / z, ny1 = feet + (y1 - feet) / z;
+      if (l_ext1W == 0.f) { g_fitX0 = nx0; g_fitX1 = nx1; g_fitY0 = ny0; g_fitY1 = ny1; l_ext1W = 1.f; }
+      else { g_fitX0 = std::min(g_fitX0, nx0); g_fitX1 = std::max(g_fitX1, nx1); g_fitY0 = std::min(g_fitY0, ny0); g_fitY1 = std::max(g_fitY1, ny1); }
+    }
   }
   float target = 1.f;
   if (l_ext1W > 0.f) {
-    float roomW = (float)(Layout::SurfaceW() - Layout::UiW()) * 0.92f, roomH = 250.f;    // left of the panel; height between the status windows and the commands
-    target = std::min(1.75f, std::max(1.f, std::min(roomW / l_ext1W, roomH / l_ext1H)));
+    const float left = 10.f, right = sw - (float)Layout::UiW() - 12.f, top = 46.f, bottom = sh - 14.f;
+    float z = 2.f;
+    if (cx - g_fitX0 > 1.f) z = std::min(z, (cx - left) / (cx - g_fitX0));
+    if (g_fitX1 - cx > 1.f) z = std::min(z, (right - cx) / (g_fitX1 - cx));
+    if (feet - g_fitY0 > 1.f) z = std::min(z, (feet - top) / (feet - g_fitY0));
+    if (g_fitY1 - feet > 1.f) z = std::min(z, (bottom - feet) / (g_fitY1 - feet));
+    target = std::min(2.f, std::max(0.7f, z));
   }
   float d = target - l_fitZoom;
   if (std::fabs(d) > 0.0001f) { l_fitZoom += std::fabs(d) < 0.02f ? d : (d > 0 ? 0.02f : -0.02f); l_bCalcProjection = true; }
@@ -200,7 +217,7 @@ void SceneCamera::SetViewAndCenterY(Rect view, float yOffset) {
   l_wideBattle = false;
   if (view.height != 1.f && Layout::Wide() && Layout::GetBattleLayout() != Layout::BattleLayout::Band) {
     l_wideBattle = true;
-    l_battleFrames = 0; l_fitZoom = 1.f; l_ext1W = l_ext1H = 0.f;
+    l_battleFrames = 0; l_fitZoom = 1.f; l_ext1W = l_ext1H = 0.f;   // g_fit* are re-seeded by the first measurement
     // battle camera (DS 4:3 band, black bars): in landscape the 3D view takes the whole surface at the same pixel scale (the projection continues the DS frustum
     // up/down and to the sides, like DQIV-Recompiled's pc::wideBattleFrame); the band centre is ~ the surface centre (0.275 + 0.21 = 0.485)
     float a = Layout::kDesignAspect;
