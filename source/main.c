@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 
+#include <kubridge.h>
 #include <falso_jni/FalsoJNI.h>
 #include <so_util/so_util.h>
 
@@ -22,7 +23,7 @@
  * + patch arenas. On hardware blocks are 4 KiB aligned, same result.
  * TODO(runtime): Unity + Mono want a large heap; tune together with vitaGL's pools once the game
  * boots (the 35 MiB of .so images and vitaGL live outside of this heap). */
-int _newlib_heap_size_user = 240 * 1024 * 1024;
+int _newlib_heap_size_user = DQV_HEAP_MB * 1024 * 1024;
 
 #ifdef USE_SCELIBC_IO
 int sceLibcHeapSize = 4 * 1024 * 1024;
@@ -63,7 +64,24 @@ static int boot_thread(SceSize args, void *argp) {
     return 0;
 }
 
+/* Make the whole newlib heap RWX: every malloc/memalign is then executable, so Mono's mmap(PROT_EXEC) (JIT code
+ * chunks, dynamic-method spaces) is just memalign() from it (reimpl/mem.c) and no per-mapping kubridge blocks are
+ * needed. Instruction caches are flushed by the code that writes code (mono_arch_flush_icache hook). */
+static void heap_make_executable(void) {
+    void *hp = malloc(16);                       /* any malloc'd pointer lives in the newlib heap block */
+    SceKernelMemBlockInfo bi;
+    memset(&bi, 0, sizeof(bi));
+    bi.size = sizeof(bi);
+    int ri = sceKernelGetMemBlockInfoByAddr(hp, &bi);
+    int r = kuKernelMemProtect(bi.mappedBase, bi.mappedSize, KU_KERNEL_PROT_READ | KU_KERNEL_PROT_WRITE | KU_KERNEL_PROT_EXEC);
+    sceClibPrintf("DQV: newlib heap block %p+0x%x (%u MiB) type=0x%x info=0x%x, kuKernelMemProtect(RWX) -> 0x%08x (malloc=%p)\n",
+                  bi.mappedBase, (unsigned)bi.mappedSize, (unsigned)bi.mappedSize >> 20, (unsigned)bi.type, ri, r, hp);
+    free(hp);
+}
+
 int main() {
+    heap_make_executable();
+
     /* Everything runs on a big-stack thread: Mono/Unity init is stack hungry and the default main
      * thread stack is small. */
     SceUID thid = sceKernelCreateThread("dqv_boot", boot_thread, 0x40, BOOT_THREAD_STACK, 0, 0, NULL);

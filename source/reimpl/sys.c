@@ -8,6 +8,7 @@
  */
 
 #include "reimpl/sys.h"
+#include "reimpl/vsig.h"
 
 #include <sys/errno.h>
 #include <errno.h>
@@ -46,6 +47,7 @@
 #define __epoch 62135587294000000
 
 int clock_gettime_soloader(clockid_t clock_id, struct timespec * tp) {
+    VSIG_POLL();
     switch (clock_id) {
         case BIONIC_CLOCK_MONOTONIC:
         case BIONIC_CLOCK_MONOTONIC_RAW:
@@ -136,11 +138,7 @@ void *localtime_soloader(const int32_t *t) {
 
 /* ------------------------------------------------------------------------------------------ */
 
-int syscall_soloader(int c, ...) {
-    l_warn("syscall(%i): not implemented (from %p)", c, __builtin_return_address(0));
-    errno = ENOSYS;
-    return -1;
-}
+/* syscall(): reimpl/vsig.c */
 
 void __assert2_soloader(const char* f, int l, const char* func, const char* msg) {
     l_fatal("[%s:%i][%s] Assertion failed: %s", f, l, func, msg);
@@ -276,62 +274,10 @@ int __system_property_get_soloader(const char *name, char *value) {
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* signals: all no-ops that remember the registered handler.   TODO(mono): real implementation */
+/* signals                                                                                     */
 /* ------------------------------------------------------------------------------------------ */
 
-/* bionic ARM struct sigaction: { union { handler / sigaction } ; sigset_t sa_mask; int sa_flags; restorer } */
-typedef struct { void *handler; uint32_t mask; int flags; void *restorer; } sigaction_bionic;
-static sigaction_bionic g_sigactions[65];
-
-int sigaction_soloader(int signum, const void *act, void *oldact) {
-    if (signum < 1 || signum > 64) { errno = EINVAL; return -1; }
-    if (oldact) memcpy(oldact, &g_sigactions[signum], sizeof(sigaction_bionic));
-    if (act) {
-        memcpy(&g_sigactions[signum], act, sizeof(sigaction_bionic));
-        l_info("sigaction(%d, handler=%p flags=0x%x): recorded, NOT delivered (from %p)", signum,
-               g_sigactions[signum].handler, g_sigactions[signum].flags, __builtin_return_address(0));
-    }
-    return 0;
-}
-
-void *bsd_signal_soloader(int signum, void *handler) {
-    if (signum < 1 || signum > 64) return (void *)-1;
-    void *old = g_sigactions[signum].handler;
-    g_sigactions[signum].handler = handler;
-    l_info("bsd_signal(%d, %p): recorded, NOT delivered", signum, handler);
-    return old;
-}
-
-int sigprocmask_soloader(int how, const void *set, void *oldset) {
-    (void)how; (void)set;
-    if (oldset) memset(oldset, 0, 4);
-    return 0;
-}
-
-int sigsuspend_soloader(const void *mask) {
-    (void)mask;
-    l_warn("sigsuspend: not implemented");
-    errno = EINTR;
-    return -1;
-}
-
-int kill_soloader(int pid, int sig) {
-    l_warn("kill(%d, %d) from %p", pid, sig, __builtin_return_address(0));
-    if (sig == 6 /* SIGABRT */) abort();
-    return 0;
-}
-
-int tkill_soloader(int tid, int sig) {
-    l_warn("tkill(%d, %d) from %p", tid, sig, __builtin_return_address(0));
-    if (sig == 6) abort();
-    return 0;
-}
-
-int raise_soloader(int sig) {
-    l_warn("raise(%d) from %p", sig, __builtin_return_address(0));
-    if (sig == 6) abort();
-    return 0;
-}
+/* sigaction/bsd_signal/sigprocmask/sigsuspend/kill/tkill/raise: reimpl/vsig.c (emulated, delivered at safepoints) */
 
 int setitimer_soloader(int which, const void *newv, void *oldv) {
     (void)which; (void)newv;
@@ -345,7 +291,7 @@ int setitimer_soloader(int which, const void *newv, void *oldv) {
 /* ------------------------------------------------------------------------------------------ */
 
 int getpid_soloader(void) { return 4242; }
-int gettid_soloader(void) { return sceKernelGetThreadId(); }
+/* gettid: reimpl/vsig.c */
 unsigned getuid_soloader(void) { return 10100; }
 
 int getresuid_soloader(unsigned *r, unsigned *e, unsigned *s) {

@@ -90,20 +90,34 @@ void SHA1Final_soloader(uint8_t digest[20], sha1_ctx_bionic *c) {
 
 #include <psp2/kernel/threadmgr.h>
 #include <falso_ndk/FalsoNDK.h>
+#include <pthread.h>
+#include <sys/time.h>
+#include "reimpl/vsig.h"
 #include <falso_ndk/ANativeWindow.h>
 
 int getdtablesize_soloader(void) { return 1024; }
 
-unsigned sleep_soloader(unsigned sec) { sceKernelDelayThread(sec * 1000000u); return 0; }
-int usleep_soloader(unsigned usec) { sceKernelDelayThread(usec ? usec : 1); return 0; }
+/* sleeps of libgc-registered threads are sliced so emulated signals (GC suspend) are served (vsig.c).
+ * asyncProcessor (libunity +0x3ce8dc) drains its queue with sleep(1): shorten that to 10 ms (runtime report F). */
+unsigned sleep_soloader(unsigned sec) {
+    unsigned us = sec * 1000000u;
+    if (sec == 1) us = 10000;
+    vsig_usleep(us);
+    return 0;
+}
+int usleep_soloader(unsigned usec) { vsig_usleep(usec ? usec : 1); return 0; }
 
 int nanosleep_soloader(const void *req, void *rem) {
     const int32_t *ts = req;                 /* bionic timespec {sec, nsec} */
     uint64_t us = (uint64_t)ts[0] * 1000000u + ts[1] / 1000;
-    sceKernelDelayThread(us ? (SceUInt)us : 1);
+    vsig_usleep(us ? (unsigned)us : 1);
     if (rem) memset(rem, 0, 8);
     return 0;
 }
+
+int sched_yield_soloader(void) { return vsig_sched_yield(); }
+int gettimeofday_soloader(void *tv, void *tz) { VSIG_POLL(); return gettimeofday(tv, tz); }
+void *pthread_getspecific_soloader(pthread_key_t key) { VSIG_POLL(); return pthread_getspecific(key); }
 
 /* Surface geometry as seen by the game (portrait 306x544 pillar-boxed into the 960x544 screen).
  * Strong definitions of the weak defaults in lib/falso_ndk (ANativeWindow.cpp, utils/controls.cpp). */

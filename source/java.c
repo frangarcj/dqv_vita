@@ -820,7 +820,12 @@ int dqv_unity_player_boot(void) {
                                                          else FatalError "Unable to open/read APK file!") */
     N.nativeFile(env, thiz, jstr(ANDROID_OBB_PATH));  /* OBB (settings.xml useObb=True + md5 key) ; LAST call defines Application.dataPath
                                                          (Boot.cs requires it to end with ".obb") */
+#ifdef DQV_FORWARD_EVENTS
     N.nativeForwardEventsToDalvik(env, thiz, JNI_TRUE); /* manifest meta-data unityplayer.ForwardNativeEventsToDalvik=true */
+#else
+    /* NOT called: with the flag set libunity hands native motion events to libmain's
+     * ANativeActivity_forwardMotionEventToDalvik (a no-op here) instead of injecting them itself => no touch. */
+#endif
     N.initJni(env, thiz, ctx);                          /* GetJavaVM, NewGlobalRef(thiz), caches Java ids; Context.getIntent()/getExtras() */
     N.nativeInitWWW(env, thiz, (jobject)"com/unity3d/player/WWW"); /* registers 5 WWW natives; offline game, harmless */
     N.nativeSetDefaultDisplay(env, thiz, 0);            /* Display.getDisplayId() */

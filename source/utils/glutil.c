@@ -46,7 +46,7 @@ void gl_init() {
     // one of the three buffers is presented without game content in Vita3K (2 of N buffers get
     // rendered: white,white,<initial colour> flicker). Initialise all of them to the colour of
     // those frames (white) so nothing flickers. 4 swaps cover all 3 buffers.
-    glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);   /* black: the pillar bars outside the game rectangle are never touched again */
     for (int i = 0; i < 4; i++) {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         vglSwapBuffers(GL_FALSE);

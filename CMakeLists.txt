@@ -106,6 +106,7 @@ set(SOURCES
     source/java.c
     source/patch.c
     source/mono_glue.c
+    source/input.c
     source/unity_boot.c
     source/reimpl/bits/_ctype.c
     source/reimpl/asset_manager.c
@@ -113,6 +114,7 @@ set(SOURCES
     source/reimpl/egl.c
     source/reimpl/errno.c
     source/reimpl/fmt.c
+    source/reimpl/vsig.c
     source/reimpl/gl_stubs.c
     source/reimpl/io.c
     source/reimpl/log.c

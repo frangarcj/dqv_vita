@@ -22,6 +22,7 @@
 #include "utils/logger.h"
 #include "utils/dialog.h"
 #include "reimpl/sys.h"
+#include "input.h"
 
 #define SCE_KERNEL_MEMBLOCK_TYPE_USER_RX (0x0C20D050)
 
@@ -65,8 +66,38 @@ static void kuser_patch(void) {
 	}
 }
 
+void mono_glue_install_hooks(void);   /* mono_glue.c */
+
+/* dq5core NativeCall.GameUpdate(int pad_press, int pad_toggle): C# calls it once per frame with the on-screen
+ * TouchPad state; OR the Vita pad into it (re/REPORT_RUNTIME.md E). The original is run through SO_CONTINUE
+ * (called from the main game thread only). */
+static so_hook g_gameupdate_hook[2];
+static void gameupdate_hook0(int press, int toggle) {
+	dqv_gameupdate_calls++;
+	dqv_input_poll();
+	SO_CONTINUE(int, g_gameupdate_hook[0], press | (int)dqv_pad_press, toggle | (int)dqv_pad_toggle);
+}
+static void gameupdate_hook1(int press, int toggle) {
+	dqv_gameupdate_calls++;
+	dqv_input_poll();
+	SO_CONTINUE(int, g_gameupdate_hook[1], press | (int)dqv_pad_press, toggle | (int)dqv_pad_toggle);
+}
+
+static void input_patch(void) {
+	static const char *const mods[2] = { "dq5core", "dq5core_n" };
+	void (*const hooks[2])(int, int) = { gameupdate_hook0, gameupdate_hook1 };
+	for (int i = 0; i < 2; i++) {
+		uintptr_t a = loader_symbol(mods[i], "GameUpdate");
+		if (!a) { l_warn("patch: %s has no GameUpdate export", mods[i]); continue; }
+		g_gameupdate_hook[i] = hook_addr(a, (uintptr_t)hooks[i]);
+		l_info("hooked %s GameUpdate @ %p", mods[i], (void *)a);
+	}
+}
+
 void so_patch(void) {
 	kuser_patch();
+	mono_glue_install_hooks();
+	input_patch();
 
 	/* TODO(mono/unity): per-module code patches go here (hook_addr(so_symbol(...), our_fn)).
 	 * e.g. neutralise Unity's Java-only paths, Mono's signal setup, JIT cache flushes. */

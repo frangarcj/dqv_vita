@@ -8,6 +8,7 @@ extern "C" {
 
 #include <stddef.h>
 #include <stdint.h>
+#include <pthread.h>
 
 void __aeabi_memcpy_soloader(void *dst, const void *src, size_t n);
 void __aeabi_memmove_soloader(void *dst, const void *src, size_t n);
@@ -45,6 +46,9 @@ void *ANativeWindow_fromSurface_soloader(void *env, void *surface);
 void ANativeWindow_acquire_soloader(void *window);
 void ANativeWindow_release_soloader(void *window);
 void *ANativeActivity_getInputQueue_soloader(void);
+int sched_yield_soloader(void);
+int gettimeofday_soloader(void *tv, void *tz);
+void *pthread_getspecific_soloader(pthread_key_t key);
 
 #ifdef __cplusplus
 };

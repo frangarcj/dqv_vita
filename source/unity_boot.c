@@ -19,6 +19,7 @@
 #include "config.h"
 #include "loader.h"
 #include "java.h"
+#include "reimpl/vsig.h"
 
 #define UNITY_THREAD_STACK (16 * 1024 * 1024)
 
@@ -26,6 +27,7 @@ static volatile int g_unity_exit;
 
 static int unity_main_thread(SceSize args, void *argp) {
     (void)args; (void)argp;
+    vsig_register_current(UNITY_THREAD_STACK);     /* real stack bounds for Mono/libgc (pthread_getattr_np) */
 
     l_info("UnityMain: UnityPlayer boot ...");
     if (dqv_unity_player_boot() != 0) {

@@ -41,6 +41,13 @@
 /* "kuser helpers" page (__kuser_cmpxchg / __kuser_memory_barrier emulation, see patch.c). */
 #define KUSER_BLOCK_ADDR   0x9D000000
 
+/* newlib heap (malloc/memalign, made RWX at boot, see main.c). ATTRIBUTE2=12 (extended memory) in the SFO.
+ * Vita3K aligns a block to the lowest set bit of its size, so keep it a multiple of 16 MiB and below the
+ * modules at MODULES_BASE_ADDR (the free window starts ~0x82000000). */
+#ifndef DQV_HEAP_MB
+#define DQV_HEAP_MB 336
+#endif
+
 /* Stack of the thread that runs the whole boot sequence (Unity/Mono init are stack hungry). */
 #define BOOT_THREAD_STACK  (8 * 1024 * 1024)
 

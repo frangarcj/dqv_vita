@@ -27,6 +27,7 @@
 #include <psp2/kernel/threadmgr.h>
 
 #include "reimpl/sys.h"
+#include "reimpl/vsig.h"
 #include "utils/logger.h"
 
 #define BIONIC_PTHREAD_RECURSIVE_MUTEX_INITIALIZER   0x4000
@@ -130,20 +131,19 @@ int pthread_attr_setschedpolicy_soloader(pthread_attr_t_bionic *attr, int policy
     return 0;
 }
 
-/* The GC (Boehm in Mono 2.6) wants the stack bounds of the current thread. Exact for the calling
- * thread (sceKernelGetThreadInfo), a default guess for others. */
+/* The GC (Boehm in Mono 2.6) and mono_thread_get_stack_bounds want the REAL stack bounds of a thread
+ * (asserts &local is inside). They come from the vsig thread registry (sceKernelGetThreadInfo, or an
+ * estimate taken at thread entry when the emulator stubs it). */
 int pthread_getattr_np_soloader(pthread_t thread, pthread_attr_t_bionic *attr) {
     if (!attr) return EINVAL;
     pthread_attr_init_soloader(attr);
 
-    SceKernelThreadInfo info;
-    memset(&info, 0, sizeof(info));
-    info.size = sizeof(info);
-    if (thread == pthread_self() && sceKernelGetThreadInfo(sceKernelGetThreadId(), &info) >= 0 && info.stack) {
-        attr->stack_base = info.stack;
-        attr->stack_size = info.stackSize;
+    void *base; size_t size;
+    if (vsig_get_stack_bounds(thread, &base, &size) == 0) {
+        attr->stack_base = base;
+        attr->stack_size = size;
     } else {
-        l_warn("pthread_getattr_np(%p): not the calling thread, stack bounds unknown", (void *)thread);
+        l_warn("pthread_getattr_np(%p): unknown thread, stack bounds unknown", (void *)thread);
         attr->stack_base = NULL;
         attr->stack_size = DEFAULT_THREAD_STACK;
     }
@@ -162,23 +162,17 @@ int pthread_create_soloader(pthread_t *thread, const pthread_attr_t_bionic *attr
         pthread_attr_t a;
         pthread_attr_init(&a);
         pthread_attr_setstacksize(&a, stack);
-        ret = pthread_create(thread, &a, start, param);
+        ret = pthread_create_vt(thread, &a, stack, start, param);
         pthread_attr_destroy(&a);
     } else {
         stack = attr->stack_size;
         if (stack < MIN_THREAD_STACK) stack = MIN_THREAD_STACK;
         if (stack > MAX_THREAD_STACK) stack = MAX_THREAD_STACK;
         pthread_attr_setstacksize(attr->real_ptr, stack);
-        ret = pthread_create(thread, attr->real_ptr, start, param);
+        ret = pthread_create_vt(thread, attr->real_ptr, stack, start, param);
     }
     l_debug("pthread_create(start=%p stack=%u) -> %d thread=%p", start, (unsigned)stack, ret, thread ? (void *)*thread : NULL);
     return ret;
-}
-
-int pthread_kill_soloader(pthread_t thread, int sig) {
-    /* TODO(mono): Boehm GC suspends/resumes threads with signals (SIGPWR/SIGXCPU). */
-    l_warn("pthread_kill(%p, %d): not implemented (signals)", (void *)thread, sig);
-    return 0;
 }
 
 int pthread_join_soloader(pthread_t thread, void **value_ptr) { return pthread_join(thread, value_ptr); }
@@ -205,12 +199,6 @@ int pthread_getschedparam_soloader(pthread_t thread, int *policy, struct sched_p
 
 int sched_get_priority_max_soloader(int policy) { (void)policy; return 99; }
 int sched_get_priority_min_soloader(int policy) { (void)policy; return (policy == 0) ? 0 : 1; }
-
-int pthread_sigmask_soloader(int how, const void *set, void *oldset) {
-    (void)how; (void)set;
-    if (oldset) memset(oldset, 0, 4);    /* bionic sigset_t (ARM) is one 32-bit word */
-    return 0;
-}
 
 int pthread_once_soloader(volatile int *once_control, void (*init_routine)(void)) {
     if (!once_control || !init_routine) return EINVAL;
@@ -295,7 +283,7 @@ int pthread_mutex_destroy_soloader(pthread_mutex_t_bionic *m) {
 int pthread_mutex_lock_soloader(pthread_mutex_t_bionic *m) {
     if (!m) return EINVAL;
     pthread_mutex_t *r = mutex_get(m);
-    return r ? pthread_mutex_lock(r) : EINVAL;
+    return r ? vsig_mutex_lock(r) : EINVAL;
 }
 
 int pthread_mutex_trylock_soloader(pthread_mutex_t_bionic *m) {
@@ -366,14 +354,14 @@ int pthread_cond_wait_soloader(pthread_cond_t_bionic *c, pthread_mutex_t_bionic 
     if (!c || !m) return EINVAL;
     pthread_cond_t *rc = cond_get(c);
     pthread_mutex_t *rm = mutex_get(m);
-    return (rc && rm) ? pthread_cond_wait(rc, rm) : EINVAL;
+    return (rc && rm) ? vsig_cond_wait(rc, rm, NULL) : EINVAL;
 }
 
 int pthread_cond_timedwait_soloader(pthread_cond_t_bionic *c, pthread_mutex_t_bionic *m, const struct timespec *abstime) {
     if (!c || !m || !abstime) return EINVAL;
     pthread_cond_t *rc = cond_get(c);
     pthread_mutex_t *rm = mutex_get(m);
-    return (rc && rm) ? pthread_cond_timedwait(rc, rm, abstime) : EINVAL;
+    return (rc && rm) ? vsig_cond_wait(rc, rm, abstime) : EINVAL;
 }
 
 /* abstime is on CLOCK_MONOTONIC: convert to a CLOCK_REALTIME deadline */
@@ -390,61 +378,7 @@ int pthread_cond_timedwait_monotonic_np_soloader(pthread_cond_t_bionic *c, pthre
     return pthread_cond_timedwait_soloader(c, m, &abs);
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* semaphores (bionic sem_t is a 32-bit word: store the SceUID)                                */
-/* ------------------------------------------------------------------------------------------ */
-
-int sem_destroy_soloader(int *uid) {
-    if (sceKernelDeleteSema(*uid) < 0) { errno = EINVAL; return -1; }
-    return 0;
-}
-
-int sem_getvalue_soloader(int *uid, int *sval) {
-    SceKernelSemaInfo info;
-    info.size = sizeof(SceKernelSemaInfo);
-    if (sceKernelGetSemaInfo(*uid, &info) < 0) { errno = EINVAL; return -1; }
-    if (sval) *sval = info.currentCount;
-    return 0;
-}
-
-int sem_init_soloader(int *uid, int pshared, unsigned int value) {
-    (void)pshared;
-    *uid = sceKernelCreateSema("sema", 0, (int)value, 0x7fffffff, NULL);
-    if (*uid < 0) { errno = ENOSPC; return -1; }
-    return 0;
-}
-
-int sem_post_soloader(int *uid) {
-    if (sceKernelSignalSema(*uid, 1) < 0) { errno = EINVAL; return -1; }
-    return 0;
-}
-
-int sem_wait_soloader(int *uid) {
-    if (sceKernelWaitSema(*uid, 1, NULL) < 0) { errno = EINVAL; return -1; }
-    return 0;
-}
-
-int sem_trywait_soloader(int *uid) {
-    if (sceKernelPollSema(*uid, 1) < 0) { errno = EAGAIN; return -1; }
-    return 0;
-}
-
-int sem_timedwait_soloader(int *uid, const struct timespec *abstime) {
-    SceUInt timeout_us = 0;
-    if (abstime) {
-        struct timespec now;
-        clock_gettime_soloader(0 /* REALTIME */, &now);
-        int64_t rel_us = ((int64_t)abstime->tv_sec - now.tv_sec) * 1000000LL + ((int64_t)abstime->tv_nsec - now.tv_nsec) / 1000;
-        if (rel_us < 0) rel_us = 0;
-        if (rel_us > 0x7fffffffLL) rel_us = 0x7fffffffLL;
-        timeout_us = (SceUInt)rel_us;
-    }
-    if (sceKernelWaitSema(*uid, 1, abstime ? &timeout_us : NULL) < 0) {
-        errno = ETIMEDOUT;
-        return -1;
-    }
-    return 0;
-}
+/* semaphores (bionic sem_t is a 32-bit word holding the SceUID): reimpl/vsig.c (interruptible waits) */
 
 /* ------------------------------------------------------------------------------------------ */
 /* __pthread_cleanup_push/pop: struct __pthread_cleanup_t { prev; routine; arg } (bionic ABI) */

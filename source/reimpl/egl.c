@@ -373,14 +373,11 @@ EGLBoolean eglBindAPI(EGLenum api) {
     return EGL_TRUE;
 }
 
-/* Unity asks eglGetProcAddress for extension entry points (glDiscardFramebufferEXT, VAO, ...).
- * Answer from our dynlib table; unknown -> NULL (the engine then treats the extension as missing). */
-extern uintptr_t dynlib_lookup(const char *symbol);
-
+/* Unity asks eglGetProcAddress for ~14 optional entry points (EXT/NV/KHR/QCOM/OES). NULL for all of them:
+ * the engine then treats the extension as missing (and the "procs differ" ES3 sanity test stays negative). */
 void *eglGetProcAddress(const char *procname) {
-    uintptr_t a = dynlib_lookup(procname);
-    l_debug("eglGetProcAddress(%s): %p", procname, (void *)a);
-    return (void *)a;
+    l_debug("eglGetProcAddress(%s): NULL", procname);
+    return NULL;
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -393,10 +390,25 @@ void *eglGetProcAddress(const char *procname) {
 /* glReadPixels/glCopyTex* on the default framebuffer are NOT shifted (TODO(runtime) if used). */
 /* ------------------------------------------------------------------------------------------ */
 static GLuint g_bound_fbo;
+static GLint  g_scissor[4];
+static int    g_scissor_on;
+
+/* On the back buffer keep a scissor == the game rectangle at all times so nothing leaks into the bars
+ * (vitaGL's viewport does not clip). */
+static void apply_scissor_default(void) {
+    GLint x = g_scissor_on ? g_scissor[0] : 0, y = g_scissor_on ? g_scissor[1] : 0;
+    GLint w = g_scissor_on ? g_scissor[2] : DQV_SCREEN_W, h = g_scissor_on ? g_scissor[3] : DQV_SCREEN_H;
+    glScissor(x + DQV_SCREEN_X0, y + DQV_SCREEN_Y0, w, h);
+    glEnable(GL_SCISSOR_TEST);
+}
 
 void glBindFramebuffer_soloader(GLenum target, GLuint fbo) {
-    g_bound_fbo = fbo;
     glBindFramebuffer(target, fbo);
+    g_bound_fbo = fbo;
+    if (fbo) {
+        if (!g_scissor_on) glDisable(GL_SCISSOR_TEST);
+        else { glScissor(g_scissor[0], g_scissor[1], g_scissor[2], g_scissor[3]); glEnable(GL_SCISSOR_TEST); }
+    } else apply_scissor_default();
 }
 
 void glViewport_soloader(GLint x, GLint y, GLsizei w, GLsizei h) {
@@ -405,39 +417,39 @@ void glViewport_soloader(GLint x, GLint y, GLsizei w, GLsizei h) {
 }
 
 void glScissor_soloader(GLint x, GLint y, GLsizei w, GLsizei h) {
-    if (g_bound_fbo == 0) { x += DQV_SCREEN_X0; y += DQV_SCREEN_Y0; }
-    glScissor(x, y, w, h);
+    g_scissor[0] = x; g_scissor[1] = y; g_scissor[2] = w; g_scissor[3] = h;
+    if (g_bound_fbo == 0) apply_scissor_default(); else glScissor(x, y, w, h);
 }
 
-/* ------------------------------------------------------------------------------------------ */
-/* glGetString: hide extensions Unity would use and vitaGL cannot honour                       */
-/*                                                                                             */
-/* vitaGL advertises GL_(OES|ARB)_get_program_binary but glGetProgramiv(GL_PROGRAM_BINARY_LENGTH_OES) */
-/* leaves its output untouched, so Unity (UnityShaderCache/<hash> save path) allocates an   */
-/* uninitialised, random 3.x GB buffer ("Could not allocate memory ... MemoryLabel: Shader"). */
-/* ------------------------------------------------------------------------------------------ */
+void glEnable_soloader(GLenum cap) {
+    if (cap == GL_SCISSOR_TEST) { g_scissor_on = 1; if (g_bound_fbo == 0) apply_scissor_default(); else glEnable(cap); return; }
+    glEnable(cap);
+}
+void glDisable_soloader(GLenum cap) {
+    if (cap == GL_SCISSOR_TEST) { g_scissor_on = 0; if (g_bound_fbo == 0) apply_scissor_default(); else glDisable(cap); return; }
+    glDisable(cap);
+}
+void glReadPixels_soloader(GLint x, GLint y, GLsizei w, GLsizei h, GLenum fmt, GLenum type, void *px) {
+    if (g_bound_fbo == 0) { x += DQV_SCREEN_X0; y += DQV_SCREEN_Y0; }
+    glReadPixels(x, y, w, h, fmt, type, px);
+}
+/* vitaGL latches errors for pnames it does not know; do not leak them into Unity's probes */
+GLenum glGetError_soloader(void) { (void)glGetError(); return GL_NO_ERROR; }
+
+/* Curated ES2 list (runtime report C.2): what vitaGL really implements and what the game's data needs
+ * (ETC1 sky textures, BGRA textures, 16/24 bit depth). Absent on purpose: program_binary, debug_marker, mapbuffer,
+ * VAO, queries, desktop ARB/EXT names. */
+static const char dqv_extensions[] =
+    "GL_OES_compressed_ETC1_RGB8_texture GL_OES_depth24 GL_OES_packed_depth_stencil GL_OES_rgb8_rgba8 "
+    "GL_OES_texture_npot GL_OES_vertex_half_float GL_EXT_texture_format_BGRA8888 GL_OES_element_index_uint";
+
 const GLubyte *glGetString_soloader(GLenum name) {
-    static char ext[4096];
-    const GLubyte *orig = glGetString(name);
-    if (name != GL_EXTENSIONS || !orig) return orig;
-    if (ext[0]) return (const GLubyte *)ext;
-    size_t o = 0;
-    const char *p = (const char *)orig;
-    while (*p) {
-        const char *e = strchr(p, ' ');
-        size_t l = e ? (size_t)(e - p) : strlen(p);
-        char tok[128];
-        if (l && l < sizeof(tok)) {
-            memcpy(tok, p, l); tok[l] = 0;
-            if (!strstr(tok, "program_binary") && o + l + 2 < sizeof(ext)) {
-                memcpy(ext + o, tok, l); o += l; ext[o++] = ' ';
-            }
-        }
-        p += l;
-        while (*p == ' ') p++;
+    switch (name) {
+    case GL_EXTENSIONS:               return (const GLubyte *)dqv_extensions;
+    case GL_VERSION:                  return (const GLubyte *)"OpenGL ES 2.0 VitaGL";
+    case GL_SHADING_LANGUAGE_VERSION: return (const GLubyte *)"OpenGL ES GLSL ES 1.00";
+    default:                          return glGetString(name);   /* renderer "SGX543MP4+": POWERVR/SGX => dq5core deviceInfo|=1 */
     }
-    ext[o] = 0;
-    return (const GLubyte *)ext;
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -447,6 +459,8 @@ const GLubyte *glGetString_soloader(GLenum name) {
 void glGetIntegerv_soloader(GLenum pname, GLint *params) {
     if (params) *params = 0;
     glGetIntegerv(pname, params);
+    if (g_bound_fbo == 0 && pname == GL_VIEWPORT && params) { params[0] -= DQV_SCREEN_X0; params[1] -= DQV_SCREEN_Y0; }
+    if (pname == GL_FRAMEBUFFER_BINDING && params) *params = g_bound_fbo;
     l_debug("glGetIntegerv(0x%x) -> %d", pname, params ? *params : 0);
 }
 void glGetShaderiv_soloader(GLuint shader, GLenum pname, GLint *params) {
@@ -477,4 +491,53 @@ void glGetActiveAttrib_soloader(GLuint prog, GLuint index, GLsizei bufSize, GLsi
     glGetActiveAttrib(prog, index, bufSize, length, size ? size : &s0, type ? type : &t0, name);
     l_debug("glGetActiveAttrib(%u, %u, buf=%d) -> len=%d size=%d type=0x%x name=%s", prog, index, bufSize,
             (int)*length, size ? (int)*size : -1, type ? (unsigned)*type : 0, name);
+}
+
+/* vitaGL's glGetUniformLocation returns the address of its internal uniform record (a 0x7xxxxxxx "int").
+ * Unity treats locations as small indices (sizes tables from them: "Could not allocate memory ... Shader" with a
+ * 2-3 GB request). Hand out small ids and translate back in the glUniform* wrappers. */
+#define ULOC_MAX 8192
+static GLint g_uloc[ULOC_MAX];
+static int g_uloc_n;
+
+GLint glGetUniformLocation_soloader(GLuint prog, const GLchar *name) {
+    GLint r = glGetUniformLocation(prog, name);
+    GLint id = r;
+    if (r != -1) {
+        int i;
+        for (i = 0; i < g_uloc_n; i++) if (g_uloc[i] == r) break;
+        if (i == g_uloc_n) {
+            if (g_uloc_n >= ULOC_MAX) { l_error("uniform location table full"); return -1; }
+            g_uloc[g_uloc_n++] = r;
+        }
+        id = i + 1;
+    }
+    l_debug("glGetUniformLocation(%u, %s) -> %d (vitaGL %d)", prog, name, id, r);
+    return id;
+}
+static inline GLint uloc(GLint id) { return (id >= 1 && id <= g_uloc_n) ? g_uloc[id - 1] : -1; }
+
+void glUniform1fv_soloader(GLint l, GLsizei n, const GLfloat *v) { glUniform1fv(uloc(l), n, v); }
+void glUniform1i_soloader(GLint l, GLint v) { glUniform1i(uloc(l), v); }
+void glUniform1iv_soloader(GLint l, GLsizei n, const GLint *v) { glUniform1iv(uloc(l), n, v); }
+void glUniform2fv_soloader(GLint l, GLsizei n, const GLfloat *v) { glUniform2fv(uloc(l), n, v); }
+void glUniform2iv_soloader(GLint l, GLsizei n, const GLint *v) { glUniform2iv(uloc(l), n, v); }
+void glUniform3fv_soloader(GLint l, GLsizei n, const GLfloat *v) { glUniform3fv(uloc(l), n, v); }
+void glUniform3iv_soloader(GLint l, GLsizei n, const GLint *v) { glUniform3iv(uloc(l), n, v); }
+void glUniform4fv_soloader(GLint l, GLsizei n, const GLfloat *v) { glUniform4fv(uloc(l), n, v); }
+void glUniform4iv_soloader(GLint l, GLsizei n, const GLint *v) { glUniform4iv(uloc(l), n, v); }
+void glUniformMatrix3fv_soloader(GLint l, GLsizei n, GLboolean t, const GLfloat *v) { glUniformMatrix3fv(uloc(l), n, t, v); }
+void glUniformMatrix4fv_soloader(GLint l, GLsizei n, GLboolean t, const GLfloat *v) { glUniformMatrix4fv(uloc(l), n, t, v); }
+GLint glGetAttribLocation_soloader(GLuint prog, const GLchar *name) {
+    GLint r = glGetAttribLocation(prog, name);
+    l_debug("glGetAttribLocation(%u, %s) -> %d", prog, name, r);
+    return r;
+}
+void glBindAttribLocation_soloader(GLuint prog, GLuint idx, const GLchar *name) {
+    l_debug("glBindAttribLocation(%u, %u, %s)", prog, idx, name);
+    glBindAttribLocation(prog, idx, name);
+}
+void glUseProgram_soloader(GLuint prog) {
+    l_debug("glUseProgram(%u)", prog);
+    glUseProgram(prog);
 }
