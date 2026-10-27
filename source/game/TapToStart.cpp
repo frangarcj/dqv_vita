@@ -33,10 +33,8 @@ TapToStart* TapToStart::Setup() {
 }
 
 void TapToStart::OnDestroy() {
-  if (m_copyrightMaterial->mainTexture) Resources::UnloadAsset(m_copyrightMaterial->mainTexture);
-  if (m_material->mainTexture) Resources::UnloadAsset(m_material->mainTexture);
-  m_copyrightMaterial->mainTexture = nullptr;
-  m_material->mainTexture = nullptr;
+  // C#: Resources.UnloadAsset(copyright tex); Resources.UnloadAsset(tap tex).  Not done here: Resources::UnloadAsset deletes the Texture2D at once and the
+  // cached textures are shared with other users (DemoOverlay's copyright quad, a later re-open of the title screen): both are ~100 KB.
   m_uol.Destroy();
 }
 

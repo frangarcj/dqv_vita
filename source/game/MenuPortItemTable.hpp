@@ -79,9 +79,9 @@ public:
   static MenuPortItem* Make_Casino_FightStadiumCoin(short port, short type);   // [unported]
   static MenuPortItem* Make_StartMenuFirst(short port, short type);
   static MenuPortItem* Make_StartMenuSecond(short port, short type);
-  static MenuPortItem* Make_StartMenuSelect(short port, short type);   // [unported]
+  static MenuPortItem* Make_StartMenuSelect(short port, short type);
   static MenuPortItem* Make_StartNameEntry(short port, short type);   // [unported]
-  static MenuPortItem* Make_SaveOverwrite(short port, short type);   // [unported]
+  static MenuPortItem* Make_SaveOverwrite(short port, short type);
   static MenuPortItem* Make_ShopRoot(short port, short type);   // [unported]
   static MenuPortItem* Make_ShopBuy(short port, short type);   // [unported]
   static MenuPortItem* Make_ShopBuyInfo(short port, short type);   // [unported]

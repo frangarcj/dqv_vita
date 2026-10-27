@@ -1,5 +1,6 @@
 // game/MenuPortItem.cpp -- OWNER: WP4a.  C# source: re/cs_out/Assembly-CSharp/MenuPortItem.cs
 #include "game/MenuPortItem.hpp"
+#include "game/MenuPortSystem.hpp"
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
 #include "utils/logger.h"
@@ -94,7 +95,7 @@ void MenuPortItem::NoticeReceive(Param prm) {
       m_bForuceDrawRequest = true;
       break;
     case 13: m_bDrawRequest = false; break;
-    default: Debug::Log("Unknown MenuItemPortCode %d", (int)prm[0]); break;
+    default: Debug::Log("Unknown MenuItemPortCode %d (port %d type %d) %s", (int)prm[0], (int)m_port, (int)m_type, prm.Dump().c_str()); break;
   }
 }
 

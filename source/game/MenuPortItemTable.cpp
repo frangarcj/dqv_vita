@@ -1,6 +1,6 @@
 // game/MenuPortItemTable.cpp -- OWNER: WP4b (framework + proof screens by WP4a).  C# source: re/cs_out/Assembly-CSharp/MenuPortItemTable.cs
 // Ported here: the table itself + CreateMenuPortItem, and screens TitleTouch, StartMenuFirst, StartMenuSecond, RootMenu, YesNo, Money, Chapter, ScopeBack, Pageing
-// (+ Sub_BackButton / Sub_RootMenuButton / Sub_StartMenuButtonLong). Everything else: MenuPortItemTable_unported.cpp.
+// (StartMenuSelect, SaveOverwrite, + Sub_BackButton / Sub_RootMenuButton / Sub_StartMenuButtonLong). Everything else: MenuPortItemTable_unported.cpp.
 #include "game/MenuPortItemTable.hpp"
 #include <algorithm>
 #include "utils/logger.h"
@@ -303,5 +303,85 @@ MenuPortItem* MenuPortItemTable::Make_StartMenuSecond(short port, short type) {
   menuParts3->AddTextMesh(Vector3(0.f, 4.f, 0.f), 9.5f, TextAlignment::Center, TextAnchor::MiddleCenter);
   short p3 = item->AddParts(menuParts3);
   item->SetTableForItemParam(6, 0, p3, 1);
+  return item;
+}
+
+static void Sub_StartSelectButton(MenuPortItem* item, Transform* parent, short i, float y) {
+  MenuParts* p = MenuParts::CreateButton(390.f, 18.f, i, 16);
+  GameObject* go[2];
+  p->Build(4, 7, 0.f, 4.f, y, parent);
+  go[0] = p->AddTextMesh(Vector3(-205.5f, 4.f, -1.f), 9.f, TextAlignment::Left, TextAnchor::MiddleLeft);
+  switch (GetLangages::m_langagesNumber) {
+    case 1: go[1] = p->AddTextMesh(Vector3(-6.f, 4.f, -1.f), 8.5f, TextAlignment::Left, TextAnchor::MiddleLeft, 1.1f); break;
+    case 2: go[1] = p->AddTextMesh(Vector3(-6.f, 4.f, -1.f), 7.5f, TextAlignment::Left, TextAnchor::MiddleLeft, 1.1f); break;
+    default: go[1] = p->AddTextMesh(Vector3(-14.f, 4.f, -1.f), 7.5f, TextAlignment::Left, TextAnchor::MiddleLeft, 1.1f); break;
+  }
+  short partsNo = item->AddParts(p);
+  item->SetTableForItemParam(i, 0, partsNo, 0);
+  item->SetTableForItemParam(i, 1, partsNo, 1);
+  item->SetTableForItemParam(i, 2, partsNo, 2);
+  GameObject* g0 = go[0]; GameObject* g1 = go[1];
+  item->SetTableForCode(i, [p, g0, g1](short code) {
+    switch (code) {
+      case 30:
+        p->transform()->localScale = Vector3::one;
+        g0->transform->localScale = Vector3::one;
+        g1->transform->localScale = Vector3::one;
+        break;
+      case 31: {
+        Vector3 localScale(1.f, 0.6896551f, 1.f);
+        p->transform()->localScale = Vector3(1.f, 1.f, 1.45f);
+        g0->transform->localScale = localScale;
+        g1->transform->localScale = localScale;
+        break;
+      }
+      default: p->m_button->m_intChanger(0 + code); break;
+    }
+  });
+  p->SetEnableButtonTextColorChange();
+}
+
+MenuPortItem* MenuPortItemTable::Make_SaveOverwrite(short port, short type) {
+  MenuPortItem* menuPortItem = new MenuPortItem(port, type);
+  MenuParts* menuParts = MenuParts::Create(4);
+  menuParts->AddSquare(Vector3::zero, 0, true, 420.f, 44.f);
+  menuParts->Build(4, 4, 0.f, 0.f, 14.f);
+  menuParts->AddTextMesh(Vector3(-205.5f, 4.f, 0.5f), 9.f, TextAlignment::Left, TextAnchor::MiddleLeft);
+  switch (GetLangages::m_langagesNumber) {
+    case 1: menuParts->AddTextMesh(Vector3(-6.f, 4.f, 0.5f), 8.5f, TextAlignment::Left, TextAnchor::MiddleLeft, 1.1f); break;
+    case 2: menuParts->AddTextMesh(Vector3(-6.f, 4.f, 0.5f), 7.5f, TextAlignment::Left, TextAnchor::MiddleLeft, 1.1f); break;
+    default: menuParts->AddTextMesh(Vector3(-14.f, 4.f, 0.5f), 7.5f, TextAlignment::Left, TextAnchor::MiddleLeft, 1.1f); break;
+  }
+  menuPortItem->AddParts(menuParts);
+  menuPortItem->SetTableForItemParam(0, 0, 0, 1);
+  menuPortItem->SetTableForItemParam(0, 1, 0, 2);
+  return menuPortItem;
+}
+
+MenuPortItem* MenuPortItemTable::Make_StartMenuSelect(short port, short type) {
+  MenuPortItem* item = new MenuPortItem(port, type);
+  MenuParts* frame = MenuParts::CreateBuildFrameParts(-1, 6, 0.f, 0.f, -2.f);
+  Transform* title = frame->AddTextMesh(Vector3(117.5f, 4.f, 283.f), 9.5f, TextAlignment::Center, TextAnchor::MiddleCenter)->transform;
+  short framePartsNo = item->AddParts(frame);
+  item->SetTableForItemParam(3, 0, framePartsNo, 1);
+  for (short num = 0; num < 3; num++) Sub_StartSelectButton(item, frame->transform(), num, CalcStartButtonYpos((short)(num + 1)));
+  Sub_BackButton(item)->transform()->SetParent(frame->transform());
+  item->SetTableForCode(3, [item, frame, title](short code) {
+    int prm = 219 + code;
+    frame->m_list[0]->m_intChanger(prm);
+    if (code != 2) {
+      Vector3 localPosition = item->m_buttonList[0]->transform()->localPosition;
+      localPosition.z = 217.f;
+      item->m_buttonList[0]->transform()->localPosition = localPosition;
+      for (int i = 1; i < 3; i++) item->m_buttonList[i]->gameObject->SetActiveRecursively(true);
+      title->localPosition = Vector3(117.5f, 4.f, 283.f + MenuParts::BIAS_FONT_Y);
+    } else {
+      Vector3 localPosition2 = item->m_buttonList[0]->transform()->localPosition;
+      localPosition2.z = 135.75f;
+      item->m_buttonList[0]->transform()->localPosition = localPosition2;
+      for (int j = 1; j < 3; j++) item->m_buttonList[j]->gameObject->SetActiveRecursively(false);
+      title->localPosition = Vector3(148.f, 4.f, 226.5f + MenuParts::BIAS_FONT_Y);
+    }
+  });
   return item;
 }

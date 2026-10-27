@@ -5,6 +5,7 @@
 #include "game/Global.hpp"
 #include "game/Sound.hpp"
 #include "game/TouchPad.hpp"
+#include "game/UiSelfTest.hpp"
 #include "native/native_bridge.hpp"
 #include "utils/logger.h"
 
@@ -70,6 +71,7 @@ MenuPort::Param MenuPortSystem::Receive(short port) {
   MenuPort::Param param;
   if (s_nativeBuffer[port] != 0) {
     short offset = s_nativeBuffer[port];
+    if (offset < 65 || offset >= 2047) l_error("MenuPortSystem::Receive(%d): bad head offset %d (frame %d)", (int)port, (int)offset, Time::frameCount);
     param = MenuPort::Param(offset);
     s_nativeBuffer[port] = param.Next();
   }
@@ -80,6 +82,7 @@ void MenuPortSystem::internalUpdate() {
   bool pressRay = TouchPad::GetPressRay(s_ray);
   NativeCall::UnityRenderEvent(1);          // "ALWAYS first (even when paused)" (01 §1): uploads the text canvas rasterised by native
   s_framesRendered++;
+  UiSelfTest::Tick(Time::frameCount);
   if ((Global::Flag & 0x30000) != 0) {
     s_pushState = pressRay ? 4 : 0;
     return;

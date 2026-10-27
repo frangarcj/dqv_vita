@@ -1,0 +1,70 @@
+// game/UiSelfTest.cpp -- OWNER: WP4a (dev aid). See UiSelfTest.hpp.
+#include "game/UiSelfTest.hpp"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+#include "config.h"
+#include "game/MenuPortItemTable.hpp"
+#include "game/MenuPortSystem.hpp"
+#include "game/TouchPad.hpp"
+#include "utils/logger.h"
+
+namespace UiSelfTest {
+
+struct Ev { int frame; int value; bool done; };
+static std::vector<Ev> s_press, s_open, s_tap;
+static bool s_loaded;
+static short s_nextPort = 28;
+
+static void Parse(const char* p, std::vector<Ev>& out) {
+  while (*p && *p != '\n' && *p != '\r') {
+    int f = (int)strtol(p, (char**)&p, 10);
+    if (*p != ':') break;
+    int v = (int)strtol(p + 1, (char**)&p, 10);
+    out.push_back({ f, v, false });
+    while (*p == ',' || *p == ' ') p++;
+  }
+}
+
+static void Load() {
+  s_loaded = true;
+  FILE* f = fopen(RUN_CFG_PATH, "r");
+  if (!f) return;
+  char line[512];
+  while (fgets(line, sizeof(line), f)) {
+    if (!strncmp(line, "ui_press=", 9)) Parse(line + 9, s_press);
+    else if (!strncmp(line, "ui_open=", 8)) Parse(line + 8, s_open);
+    else if (!strncmp(line, "ui_tap=", 7)) Parse(line + 7, s_tap);
+  }
+  fclose(f);
+  if (!s_press.empty() || !s_open.empty()) l_info("UiSelfTest: %d presses, %d screens scripted", (int)s_press.size(), (int)s_open.size());
+}
+
+void Tick(int frame) {
+  if (!s_loaded) Load();
+  for (Ev& e : s_press)
+    if (!e.done && frame >= e.frame) { e.done = true; TouchPad::m_externalToggle |= e.value; l_info("UiSelfTest: press 0x%x at frame %d", e.value, frame); }
+  for (Ev& e : s_tap)
+    if (!e.done && frame >= e.frame) {                    // value = port * 1000 + buttonId: what MenuPortItem.Update sends on a button release
+      e.done = true;
+      MenuPortItem* it = dynamic_cast<MenuPortItem*>(MenuPortSystem::s_ports[e.value / 1000]);
+      if (!it) { l_warn("UiSelfTest: tap %d: no item port", e.value); continue; }
+      for (MenuParts* b : it->m_buttonList)
+        if (b->m_buttonId == e.value % 1000) { it->Send(1, b->m_buttonId, b->m_gamepad); l_info("UiSelfTest: tap port %d button %d (pad %d) at frame %d", e.value / 1000, (int)b->m_buttonId, (int)b->m_gamepad, frame); break; }
+    }
+  for (Ev& e : s_open)
+    if (!e.done && frame >= e.frame) {
+      e.done = true;
+      short port = s_nextPort++;
+      MenuPort* mp = MenuPort::CreateMenuPort(port, 1, (short)e.value);
+      if (MenuPortItem* it = dynamic_cast<MenuPortItem*>(mp)) {
+        it->m_bIgnoreDrawRequset = true;
+        it->SetVisible(true);
+        MenuPortSystem::s_ports[port] = it;
+        l_info("UiSelfTest: screen %d built on port %d at frame %d (%d parts)", e.value, (int)port, frame, (int)it->m_partsList.size());
+      }
+    }
+}
+
+}  // namespace UiSelfTest
