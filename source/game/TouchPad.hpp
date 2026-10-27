@@ -13,6 +13,7 @@ public:
   static void AdjustCameraOrtho();                   // MenuCamera.orthographicSize = 225 / aspect
   static void SetPosPadSize(int pos, int size);
   static void SetInputMode(int mode);
+  static bool GetPressRay(Ray& ray);                 // [WP4a] true while a touch is down: ray from MenuCamera through it (weak default in game/ui_weak_stubs.cpp; WP3 overrides)
   void Update() override;                            // factUpdate()
 private:
   static int s_prevPress;

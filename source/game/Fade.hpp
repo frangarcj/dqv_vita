@@ -15,4 +15,5 @@ public:
   static void SetFadeOutBlack(int frames);
   static void SetFadeIn(int frames);
   static bool IsEnd();
+  static void SetFadePriority(int layer, int priority);   // [WP4a] used by MenuMessage.SetCanvasMesh (weak stub in game/ui_weak_stubs.cpp; WP5a overrides)
 };

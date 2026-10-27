@@ -12,4 +12,5 @@ public:
   static void OpenQuitDialog();
   static int GetQuitDialogResult();
   static void ForceQuit();
+  static void Create();                              // [WP4a] ApplicationQuit.Create(): quit dialog from MenuPort cmd 999 / ESC (weak stub in game/ui_weak_stubs.cpp; WP3 overrides)
 };

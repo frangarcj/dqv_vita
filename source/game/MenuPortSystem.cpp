@@ -1,11 +1,18 @@
 // game/MenuPortSystem.cpp -- OWNER: WP4a. See MenuPortSystem.hpp. C# source: MenuPortSystem.cs
 #include "game/MenuPortSystem.hpp"
+#include "game/ApplicationQuit.hpp"
+#include "game/Boot.hpp"
 #include "game/Global.hpp"
+#include "game/Sound.hpp"
+#include "game/TouchPad.hpp"
 #include "native/native_bridge.hpp"
 #include "utils/logger.h"
 
 short MenuPortSystem::s_unityBuffer[128];
 short MenuPortSystem::s_nativeBuffer[2048];
+MenuPort* MenuPortSystem::s_ports[32];
+int MenuPortSystem::s_pushState = 0;
+Ray MenuPortSystem::s_ray;
 int MenuPortSystem::s_framesRendered = 0;
 
 short* dqv_menu_unity_buffer() { return MenuPortSystem::s_unityBuffer; }
@@ -13,51 +20,118 @@ short* dqv_menu_native_buffer() { return MenuPortSystem::s_nativeBuffer; }
 
 void MenuPortSystem::SystemInit() {
   NativeCall::MenuPortInit(32, s_unityBuffer, 128, s_nativeBuffer, 2048);
-  GameObject* go = new GameObject("MenuPortSystem");
-  go->AddComponent<MenuPortSystem>();
-  // MenuPort.s_frameCounter = 0;
+  GameObject* gameObject = new GameObject();
+  gameObject->AddComponent<MenuPortSystem>();            // (MenuPortSystemEx / FixedUpdate variant: never used)
+  MenuPort::s_frameCounter = 0;
 }
+
 void MenuPortSystem::ResetNativePacket() { NativeCall::MenuPortResetNativePacket(s_unityBuffer, s_nativeBuffer); }
 
 void MenuPortSystem::Send(short port, const std::vector<short>& prms) {
   short num = s_unityBuffer[64];
   short num2 = s_unityBuffer[32 + port];
+  if (num + (int)prms.size() + 2 > 128) { l_error("MenuPortSystem::Send: host->native buffer full (port %d, %d shorts, cursor %d)", (int)port, (int)prms.size(), (int)num); return; }
   s_unityBuffer[(s_unityBuffer[port] != 0 && num2 != 0) ? num2 : port] = num;
   s_unityBuffer[num++] = (short)prms.size();
   for (size_t i = 0; i < prms.size(); i++) s_unityBuffer[num++] = prms[i];
   s_unityBuffer[32 + port] = num;
-  s_unityBuffer[num] = 0;
-  s_unityBuffer[64] = (short)(num + 1);
+  s_unityBuffer[num++] = 0;
+  s_unityBuffer[64] = num;
+  static int s_logged;
+  if (s_logged++ < 400)
+    l_debug("MenuPort host->native: port %d len %d [%d %d %d %d %d]", (int)port, (int)prms.size(), prms.size() > 0 ? prms[0] : 0, prms.size() > 1 ? prms[1] : 0,
+          prms.size() > 2 ? prms[2] : 0, prms.size() > 3 ? prms[3] : 0, prms.size() > 4 ? prms[4] : 0);
 }
 
-// Debug aid (phase A): log native->host messages the first time a (port, first payload shorts) combination shows up. The messages are NOT
-// consumed (WP4a implements Receive + the port classes): after a few hundred frames the 2048-short buffer fills up if native keeps sending.
-static void DebugDumpNativeMessages() {
-  static unsigned seen[64]; static int nseen;
-  const short* b = MenuPortSystem::s_nativeBuffer;
-  for (int p = 0; p < 32; p++) {
-    for (int o = b[p], guard = 0; o != 0 && guard < 64; guard++) {
-      int len = b[o];
-      if (len < 0 || o + 1 + len > 2047) break;
-      unsigned h = (unsigned)p * 2654435761u;
-      for (int i = 0; i < len && i < 6; i++) h = h * 31 + (unsigned short)b[o + 1 + i];
-      bool known = false;
-      for (int i = 0; i < nseen; i++) if (seen[i] == h) known = true;
-      if (!known && nseen < 64) {
-        seen[nseen++] = h;
-        l_info("MenuPort native->host: port %d len %d payload [%d %d %d %d %d %d] (frame %d)", p, len, len > 0 ? b[o + 1] : 0, len > 1 ? b[o + 2] : 0, len > 2 ? b[o + 3] : 0,
-               len > 3 ? b[o + 4] : 0, len > 4 ? b[o + 5] : 0, len > 5 ? b[o + 6] : 0, Time::frameCount);
-      }
-      o = b[o + 1 + len];
+void MenuPortSystem::Send(short port, const std::vector<int>& prms) {
+  std::vector<short> array(prms.size() << 1);
+  for (size_t i = 0; i < prms.size(); i++) {
+    size_t num = i << 1;
+    int num2 = prms[i];
+    array[num] = (short)(num2 & 0xFFFF);
+    array[num + 1] = (short)(num2 >> 16);
+  }
+  Send(port, array);
+}
+
+void MenuPortSystem::Send(short port, const std::vector<unsigned char>& prms) {
+  size_t num = (prms.size() >> 1) + (prms.size() & 1);
+  std::vector<short> array(num);
+  size_t i = 0, num2 = 0;
+  for (; i < prms.size(); i++) {
+    if ((i & 1) == 0) { array[num2] = prms[i]; continue; }
+    array[num2] |= (short)(prms[i] << 8);
+    num2++;
+  }
+  Send(port, array);
+}
+
+MenuPort::Param MenuPortSystem::Receive(short port) {
+  MenuPort::Param param;
+  if (s_nativeBuffer[port] != 0) {
+    short offset = s_nativeBuffer[port];
+    param = MenuPort::Param(offset);
+    s_nativeBuffer[port] = param.Next();
+  }
+  return param;
+}
+
+void MenuPortSystem::internalUpdate() {
+  bool pressRay = TouchPad::GetPressRay(s_ray);
+  NativeCall::UnityRenderEvent(1);          // "ALWAYS first (even when paused)" (01 §1): uploads the text canvas rasterised by native
+  s_framesRendered++;
+  if ((Global::Flag & 0x30000) != 0) {
+    s_pushState = pressRay ? 4 : 0;
+    return;
+  }
+  for (MenuPort::Param param = Receive(0); param; param = Receive(0)) {
+    short num = param[0];
+    MenuPort* menuPort = (num >= 0 && num < 32) ? s_ports[num] : nullptr;
+    static int s_logged;
+    if (s_logged++ < 400)
+      l_debug("MenuPort native->host port0: [%d %d %d %d] len %d (frame %d)", (int)param[0], (int)param[1], param.Length() > 2 ? (int)param[2] : 0, param.Length() > 3 ? (int)param[3] : 0,
+            (int)param.Length(), Time::frameCount);
+    switch (param[1]) {
+      case 1:
+        if (menuPort != nullptr) Debug::LogError("Port%d is allready Opened.", (int)num);
+        s_ports[num] = MenuPort::CreateMenuPort(num, param[2], param[3]);
+        l_info("MenuPort: open port %d category %d type %d -> %s (frame %d)", (int)num, (int)param[2], (int)param[3], s_ports[num] ? "created" : "NULL", Time::frameCount);
+        break;
+      case 2:
+        if (menuPort != nullptr) {
+          menuPort->Close();
+          delete menuPort;                    // (C#: garbage collected; the parts' GameObjects are destroyed by Close() at end of frame)
+          s_ports[num] = nullptr;
+          l_info("MenuPort: close port %d (frame %d)", (int)num, Time::frameCount);
+        }
+        break;
+      case 3:
+        if (menuPort) menuPort->SetVisible(param[2] != 0);
+        break;
+      case 4: Sound::SetVolumeSE((float)(param[2] / 25 - 1)); break;
+      case 5: Sound::SetVolumeBGM((float)(param[2] / 25 - 1)); break;
+      case 8: TouchPad::SetPosPadSize(param[2], param[3]); break;
+      case 9: TouchPad::SetInputMode(param[2]); break;
+      case 999: ApplicationQuit::Create(); break;
+      default: Debug::LogError("Port%d Unknown CMD:%d", (int)num, (int)param[1]); break;
     }
   }
-}
-
-void MenuPortSystem::LateUpdate() {
-  // MenuPortSystem.internalUpdate(): "ALWAYS calls UnityRenderEvent(1) first (even when paused)" (01 §1)
-  NativeCall::UnityRenderEvent(1);
-  s_framesRendered++;
-  if ((Global::Flag & 0x30000) != 0) return;
-  DebugDumpNativeMessages();
-  // TODO(WP4a): process native->unity messages: port 0 system commands (02 §D table), then ports 1..31 (NoticeReceive + Update(pushState, ray)).
+  switch (s_pushState) {
+    case 0: if (pressRay) s_pushState = 1; break;
+    case 1: s_pushState = !pressRay ? 3 : 2; break;
+    case 2: if (!pressRay) s_pushState = 3; break;
+    case 3: s_pushState = 0; break;
+    case 4: if (!pressRay) s_pushState = 0; break;
+  }
+  for (short num2 = 1; num2 < 32; num2++) {
+    MenuPort* menuPort2 = s_ports[num2];
+    for (MenuPort::Param param2 = Receive(num2); param2; param2 = Receive(num2)) {
+      if (menuPort2) menuPort2->NoticeReceive(param2);
+    }
+    if (menuPort2) menuPort2->Update(s_pushState, s_ray);
+  }
+  if (TouchPad::m_bToggleESC) {
+    ApplicationQuit::Create();
+    TouchPad::m_bToggleESC = false;
+  }
 }
