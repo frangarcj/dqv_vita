@@ -19,6 +19,7 @@
 #include "native/packet_recorder.hpp"
 #include "native/packet_replay.hpp"
 #include "platform/cfg.hpp"
+#include "platform/perf.hpp"
 #include "platform/vita_input.hpp"
 #include "platform/vita_platform.hpp"
 #include "utils/logger.h"
@@ -58,18 +59,20 @@ int dqv_game_run() {
   Levels::Build("mainData");                         // scene 0: Main Camera + Boot
 #endif
 
+  perf::LogMemory("boot");
   unsigned frame = 0;
   while (!Application::quitRequested) {
     vita_platform::PollFrame();
     vita_input::Poll();
     Engine::BeginFrame();
-    Engine::RunUpdate();
-    Engine::RunLateUpdate();
-    Engine::Render();
-    Engine::Present();
+    perf::Begin(perf::S_UPDATE); Engine::RunUpdate(); perf::End(perf::S_UPDATE);
+    perf::Begin(perf::S_LATE); Engine::RunLateUpdate(); perf::End(perf::S_LATE);
+    perf::Begin(perf::S_RENDER); Engine::Render(); perf::End(perf::S_RENDER);
+    perf::Begin(perf::S_PRESENT); Engine::Present(); perf::End(perf::S_PRESENT);
     Engine::EndFrame();
-    vita_platform::PaceFrame();
+    perf::Begin(perf::S_PACE); vita_platform::PaceFrame(); perf::End(perf::S_PACE);
     ++frame;
+    perf::FrameEnd(frame);
     for (unsigned sf : g_shotFrames)
       if (sf == frame) { char msg[64]; snprintf(msg, sizeof(msg), "VITA3K_SCREENSHOT dqvn" DQVN_SLOT_STR "_f%05u", frame); sceClibPrintf("%s\n", msg); l_info("screenshot requested at frame %u", frame); }
     if ((frame % 300) == 0) {

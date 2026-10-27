@@ -49,8 +49,14 @@ struct DrawCall {
   Vector2 stScale, stOffset;           // _MainTex_ST
   const Vector3* positions; const Vector2* uvs; const Color32* colors; int vertexCount;
   const int* indices; int indexCount;  // triangles
+  const uint16_t* indices16 = nullptr; int maxIndex = -1;   // optional pre-converted u16 indices (cached per mesh revision by the renderer); maxIndex = highest index
+  const Mesh* mesh = nullptr; int sub = 0;                  // source mesh/submesh when the draw comes from a MeshFilter (enables the GL buffer-object path for immutable pack meshes)
   Matrix4x4 model;                     // object -> world
 };
+
+// Per-frame render counters (reset by platform/perf.cpp when DQVN_MEMSTATS is on; cheap increments otherwise).
+struct FrameStats { int draws = 0, texBinds = 0, progSwitches = 0, indices = 0, camPasses = 0, renderables = 0, blits = 0, clientArrayBytes = 0, cpuColorMul = 0, idxConvert = 0, vboDraws = 0; };
+FrameStats& Stats();
 
 bool Init(int viewW, int viewH, int viewX0, int viewY0, bool rotated90);
 void Shutdown();

@@ -8,6 +8,7 @@
 #include "engine/backend.hpp"
 #include "engine/engine_internal.hpp"
 #include "pack/dqv_pack.h"
+#include "platform/perf.hpp"
 #include "utils/logger.h"
 
 #include <algorithm>
@@ -578,6 +579,7 @@ void ResourcesSweep() {
     else continue;
     delete o;
   }
+  perf::LogMemory("sweep");
   l_info("Resources.UnloadUnusedAssets: freed %d prefab trees, %d materials, %d meshes, %d clips, %d text assets; evicted %d textures", nPrefab, nMat, nMesh, nClip, nText, nTex);
 }
 }  // namespace engine

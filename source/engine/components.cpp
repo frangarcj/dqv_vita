@@ -11,6 +11,9 @@
 
 namespace miniunity {
 
+void (*g_meshGpuFree)(unsigned, const std::vector<unsigned>&) = nullptr;
+Mesh::~Mesh() { if ((gpu.vbo || !gpu.ibo.empty()) && g_meshGpuFree) g_meshGpuFree(gpu.vbo, gpu.ibo); }
+
 // ------------------------------------------------------------------------------------------------ Material
 Material::Material(Shader* s) : shader(s) { name = s ? s->name : ""; }
 Material::Material(const Material& o) : Object(o), shader(o.shader), color(o.color), mainTexture(o.mainTexture), renderQueue(o.renderQueue),

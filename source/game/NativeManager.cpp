@@ -22,6 +22,7 @@
 #include "native/native_bridge.hpp"
 #include "native/packet_recorder.hpp"
 #include "native/packet_replay.hpp"
+#include "platform/perf.hpp"
 #include "utils/logger.h"
 
 using namespace miniunity;
@@ -392,7 +393,9 @@ void NativeManager::Update(int padPress, int padToggle) {
       static bool s_ended; if (!s_ended) { s_ended = true; l_info("PacketReplay: end of trace after %d frames", PacketReplay::FramesPlayed()); if (PacketReplay::QuitAtEnd()) Application::Quit(); }
     }
   } else {
-    NativeCall::GameUpdate(padPress, padToggle);
+    perf::Begin(perf::S_NATIVE);
+  NativeCall::GameUpdate(padPress, padToggle);
+  perf::End(perf::S_NATIVE);
   }
 
   m_output_offset = 0; m_float_offset = 0; m_input_offset = 0;

@@ -164,12 +164,13 @@ static void RenderCamera(Camera* cam) {
   bool clearDepth = cam->clearFlags != CameraClearFlags::Nothing;
   Matrix4x4 view = ViewMatrix(cam), proj = cam->projectionMatrix();
   backend::BeginCamera(x, y, w, h, clearColor, clearDepth, cam->backgroundColor, view, proj);
+  backend::Stats().camPasses++; backend::Stats().renderables += (int)s_renderables.size();
 
   Transform* ct = cam->transform();
   Vector3 cpos = ct->position(), cfwd = ct->rotation() * Vector3::forward;
   unsigned mask = (unsigned)cam->cullingMask;
 
-  std::vector<Item> items;
+  static std::vector<Item> items; items.clear();            // scratch: no per-frame allocation
   s_models.clear(); s_models.reserve(s_renderables.size());
   for (Renderable& rb : s_renderables) {
     GameObject* g = rb.g;
@@ -219,6 +220,16 @@ static void RenderCamera(Camera* cam) {
       dc.colors = s_colScratch.data();
     } else if (m->colors32.size() == nv) dc.colors = m->colors32.data();
     dc.indices = tris->data(); dc.indexCount = (int)tris->size();
+    dc.mesh = m; dc.sub = it.sub;
+    {   // u16 index cache (per mesh revision): saves the int -> u16 conversion + max scan on every draw
+      Mesh::GpuCache& gc = m->gpu;
+      if (gc.idxRev != m->revision || gc.idx16.size() != m->subTriangles.size()) {
+        gc.idx16.assign(m->subTriangles.size(), std::vector<uint16_t>()); gc.idxMax.assign(m->subTriangles.size(), -1);
+        for (size_t k = 0; k < m->subTriangles.size(); k++) { int mx = -1; gc.idx16[k].resize(m->subTriangles[k].size()); for (size_t j = 0; j < m->subTriangles[k].size(); j++) { int v = m->subTriangles[k][j]; mx = v > mx ? v : mx; gc.idx16[k][j] = (uint16_t)v; } gc.idxMax[k] = mx; }
+        gc.idxRev = m->revision;
+      }
+      if (it.sub < (int)gc.idx16.size()) { dc.indices16 = gc.idx16[it.sub].data(); dc.maxIndex = gc.idxMax[it.sub]; }
+    }
     dc.model = s_models[it.mi];
     for (int pass = 0; pass < it.sd->npass; pass++) { dc.pass = pass; backend::Draw(dc); }
   }
