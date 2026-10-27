@@ -113,6 +113,7 @@ public:
   static void Sub_BattleItem(MenuPortItem* item, short buttonId, Transform* parent, float x, float y, float z);
   static void Sub_BattleTactics(MenuPortItem* item, short buttonId, Transform* parent, float x, float y, float z);
   static void Sub_BattleMagic(MenuPortItem* item, short buttonId, Transform* parent, float x, float y, float z, int w = 136);
+  static GameObject* Sub_MonsterEncyclopediaButton(MenuPortItem* item, Transform* parent, short bid, float x, float y);
   // the screens, in makeFuncList order of first appearance
   static MenuPortItem* Make_Debug(short port, short type);
   static MenuPortItem* Make_YesNo(short port, short type);
@@ -133,11 +134,11 @@ public:
   static MenuPortItem* Make_MemberShift(short port, short type);
   static MenuPortItem* Make_MemberShiftButton(short port, short type);
   static MenuPortItem* Make_MapButton(short port, short type);
-  static MenuPortItem* Make_ShopMap(short port, short type);   // [unported]
-  static MenuPortItem* Make_CityMap(short port, short type);   // [unported]
+  static MenuPortItem* Make_ShopMap(short port, short type);
+  static MenuPortItem* Make_CityMap(short port, short type);
   static MenuPortItem* Make_WorldLargeMap(short port, short type);   // [unported]
   static MenuPortItem* Make_Config(short port, short type);
-  static MenuPortItem* Make_MonsterEncyclopedia(short port, short type);   // [unported]
+  static MenuPortItem* Make_MonsterEncyclopedia(short port, short type);
   static MenuPortItem* Make_BattleUpStatus(short port, short type);
   static MenuPortItem* Make_BattleRoot(short port, short type);
   static MenuPortItem* Make_MonsterName(short port, short type);
