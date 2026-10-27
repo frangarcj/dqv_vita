@@ -107,6 +107,11 @@ native->host message, `Send/SendInts/SendBytes` variadic like the C# `params`) -
 **WP4b**: open `game/MenuPortItemTable.hpp` (recipe at the top). Screens not yet ported are one-liners in `MenuPortItemTable_unported.cpp` (`UNPORTED(Make_X)`); port one into a new file, delete its line.
 Test without playing through the game: `CFG_EXTRA='ui_open=150:53\nui_press=450:16,520:16\nui_tap=640:13002' tools/run_vita3k.sh 100 "700,900"` (`game/UiSelfTest.hpp`: scripted pad presses, screens built on spare ports, simulated button taps).
 
+### Map models (WP5b)
+
+`game/FldObject` (line port of FldObject.cs + `ChunkFile.hpp`): `Load("map/c/ca/out/caout1")` instantiates `<name>.fld` (prefab: one child per model, grandchildren = vertex-animation shapes) and parses `<name>.map` (FMAP/FMDL/FETC/FSEQ/FSQD/FPMV/FEMV/FPAM/FPLP/FEAN/FCAN/FSRA chunks); shaders are chosen per material from the texture name / `Texture2D::origFormat` (`set_shader`, 04_SHADERS 3.2). The title screen background is map `map/ev/ev17/out/ev17` (event camera 1). `game/FbxObject` = `fbx/cNNNN` skinned models + `Animation` ("Take 001"...).
+Viewer without the game: create `ux0:data/dqv/fldtest<slot>.on` with one line per map `"<path> [dispScale] [frames] [mapCamera, 0 = free orbit] [elevation]"` (or `fbx/c0003 1 100 <animNo>`) and run `tools/run_vita3k.sh 40 "60,200,340"`; `tools/hosttest/run.sh <pack> --fld <map>...` loads/animates/sweeps maps under ASan on the host.
+
 ## Open problems / next steps
 
 * WP3: real `Sound` (banks, BGM/SE lists, `Sound.SystemUpdate`), `ApplicationQuit` dialog (sceMsgDialog), pointer cursor (Select) + the ePadState/ray machinery for MenuPort buttons, `--replay` of `.pkt` traces, config file (confirm=circle, layout), Global.Flag gating tests with real fades.

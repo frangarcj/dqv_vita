@@ -56,10 +56,41 @@ public:
     l_info("FldTest: bounds center (%.1f,%.1f,%.1f) radius %.1f", center.x, center.y, center.z, radius);
   }
 
+  void FbxBounds() {
+    bool any = false; Vector3 mn, mx;
+    std::vector<Renderer*> rs; fbx->m_obj->GetComponentsInChildren<Renderer>(rs);
+    for (Renderer* r : rs) {
+      Mesh* mesh = nullptr;
+      if (auto* sr = dynamic_cast<SkinnedMeshRenderer*>(r)) mesh = sr->skinned ? sr->skinned : sr->sharedMesh;
+      else if (MeshFilter* mf = r->GetComponent<MeshFilter>()) mesh = mf->sharedMesh;
+      if (!mesh) continue;
+      mesh->RecalculateBounds();
+      Bounds b = mesh->bounds; Matrix4x4 m = r->transform()->localToWorldMatrix();
+      for (int i = 0; i < 8; i++) {
+        Vector3 p = m.MultiplyPoint3x4(Vector3(b.center.x + ((i & 1) ? b.extents.x : -b.extents.x), b.center.y + ((i & 2) ? b.extents.y : -b.extents.y), b.center.z + ((i & 4) ? b.extents.z : -b.extents.z)));
+        if (!any) { mn = mx = p; any = true; }
+        else { mn = Vector3(std::fmin(mn.x, p.x), std::fmin(mn.y, p.y), std::fmin(mn.z, p.z)); mx = Vector3(std::fmax(mx.x, p.x), std::fmax(mx.y, p.y), std::fmax(mx.z, p.z)); }
+      }
+    }
+    if (any) { center = (mn + mx) * 0.5f; radius = (mx - mn).magnitude() * 0.5f; }
+    l_info("FldTest: fbx bounds center (%.2f,%.2f,%.2f) radius %.2f (%d renderers)", center.x, center.y, center.z, radius, (int)rs.size());
+  }
+
   void Next() {
     index = (index + 1) % (int)g_entries.size();
     const Entry& e = g_entries[index];
     frameInEntry = 0;
+    if (fbx) { fbx->Release(); delete fbx; fbx = nullptr; }
+    if (e.path.compare(0, 4, "fbx/") == 0) {              // "fbx/c0010": a skinned model with its first animation (FbxObject)
+      fld.Term();
+      fbx = new FbxObject(atoi(e.path.c_str() + 5));
+      if (!fbx->m_obj) return;
+      fbx->SetVisible(true); fbx->SetPosition(Vector3::zero); fbx->PlayAnimation(e.cam);
+      cam->backgroundColor = Color(0.25f, 0.25f, 0.3f, 1.f); useMapCam = false;
+      FbxBounds();
+      l_info("FldTest: fbx %s: %d materials, playing=%d", e.path.c_str(), (int)fbx->m_materials.size(), (int)!fbx->IsEndAnimation());
+      return;
+    }
     l_info("FldTest: loading %s (scale %.1f)", e.path.c_str(), e.scale);
     bool ok = fld.Load(e.path);
     fld.SetDispScale(e.scale, e.scale, e.scale);
@@ -75,9 +106,10 @@ public:
 
   void Update() override {
     if (!cam) return;
+    if (fbx && fbx->m_obj && !fbx->IsEndAnimation() == false && frameInEntry % 120 == 119) fbx->PlayAnimation(g_entries[index].cam);
     if (index < 0 || frameInEntry >= g_entries[index].frames) Next();
     frameInEntry++;
-    fld.Update();
+    if (!fbx) fld.Update();
     const Entry& e = g_entries[index];
     if (!useMapCam) {
       float a = frameInEntry * 0.01f, dist = radius * e.scale * 1.6f;
