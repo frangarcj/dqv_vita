@@ -85,7 +85,7 @@ void glShaderSource_soloader(GLuint shader, GLsizei count,
         }
     }
 
-    char * str = malloc(total_length+1);
+    char * str = malloc(total_length * 2 + 64);   /* room for the lowp/mediump -> highp rewrite */
     size_t l = 0;
 
     for (int i = 0; i < count; ++i) {
@@ -99,7 +99,63 @@ void glShaderSource_soloader(GLuint shader, GLsizei count,
     }
     str[total_length] = '\0';
 
+    /* Unity declares most uniforms lowp/mediump (_Color, _MainTex_ST, ...). In vitaGL/Vita3K these half/fixed
+     * precision uniforms read back as 0 (logo: UV constant 0, colour black; terrain flat). Make every uniform highp. */
+    {
+        static const char *const quals[] = { "uniform lowp ", "uniform mediump " };
+        static const char hp[] = "uniform highp ";
+        for (int q = 0; q < 2; q++) {
+            size_t ql = strlen(quals[q]);
+            char *at;
+            while ((at = strstr(str, quals[q])) != NULL) {
+                size_t tail = strlen(at + ql);
+                memmove(at + sizeof(hp) - 1, at + ql, tail + 1);   /* "uniform highp " is 14 bytes: shorter than "uniform mediump " (16) / longer than "uniform lowp " (13) */
+                memcpy(at, hp, sizeof(hp) - 1);
+            }
+        }
+        total_length = strlen(str);
+    }
+#ifdef DQV_DBG_UVPOS
+    {   /* debug: feed the UV varying from the vertex position instead of the texcoord attribute */
+        static const char needle[] = "_glesMultiTexCoord0.xy";
+        static const char repl[] = "(_glesVertex.xy + 0.5)";
+        char *hit = strstr(str, needle);
+        if (hit && strstr(str, "gl_Position")) {
+            size_t tail = strlen(hit + sizeof(needle) - 1);
+            memmove(hit + sizeof(repl) - 1, hit + sizeof(needle) - 1, tail + 1);
+            memcpy(hit, repl, sizeof(repl) - 1);
+            total_length = strlen(str);
+        }
+    }
+#endif
+#ifdef DQV_DBG_UVTEX
+    {   /* debug: show the UV coordinates instead of sampling _MainTex (is the texture path the problem?) */
+        static const char needle[] = "texture2D (_MainTex, xlv_TEXCOORD0)";
+        char *hit = strstr(str, needle);
+        if (hit) {
+            static const char repl[] = "vec4 (xlv_TEXCOORD0, 0.5, 1.0)";
+            size_t tail = strlen(hit + sizeof(needle) - 1);
+            char *n2 = malloc(total_length + sizeof(repl) + 1);
+            size_t head = (size_t)(hit - str);
+            memcpy(n2, str, head);
+            memcpy(n2 + head, repl, sizeof(repl) - 1);
+            memcpy(n2 + head + sizeof(repl) - 1, hit + sizeof(needle) - 1, tail + 1);
+            free(str);
+            str = n2;
+            total_length = strlen(str);
+        }
+    }
+#endif
     l_debug("glShaderSource(shader=%u, %u bytes): %.80s", shader, (unsigned)total_length, str);
+#ifdef DQV_TRACE_GL
+    {   /* dump every shader source for offline inspection: ux0:data/dqv/shaders/<n>.glsl */
+        static int n;
+        char path[128];
+        file_mkpath(DATA_PATH "shaders/x", 0777);
+        snprintf(path, sizeof(path), DATA_PATH "shaders/%03d_s%u.glsl", n++, shader);
+        file_save(path, (const uint8_t *)str, total_length);
+    }
+#endif
     load_shader(shader, str, total_length);
 
     free(str);

@@ -74,6 +74,11 @@ if (DQV_AUTOTAP)
   add_definitions(-DDQV_AUTOTAP)
 endif()
 
+option(DQV_SHOTS "Debug: ask Vita3K for screenshots at fixed frame numbers" OFF)
+if (DQV_SHOTS)
+  add_definitions(-DDQV_SHOTS)
+endif()
+
 option(DQV_TRACE_STUBS "Debug: log every call to stubbed imports" OFF)
 if (DQV_TRACE_STUBS)
   add_definitions(-DDQV_TRACE_STUBS)

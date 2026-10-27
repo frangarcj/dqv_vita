@@ -238,17 +238,33 @@
 #endif
     { "glAttachShader", (uintptr_t)&glAttachShader },
     { "glBindAttribLocation", (uintptr_t)&glBindAttribLocation_soloader },
-    { "glBindBuffer", (uintptr_t)&glBindBuffer },
+    { "glBindBuffer", (uintptr_t)&glBindBuffer_soloader },
     { "glBindFramebuffer", (uintptr_t)&glBindFramebuffer_soloader },
     { "glBindRenderbuffer", (uintptr_t)&glBindRenderbuffer },
     { "glBindTexture", (uintptr_t)&glBindTexture_soloader },
     { "glBlendEquationSeparate", (uintptr_t)&glBlendEquationSeparate },
+#ifdef DQV_TRACE_GL
+    { "glBlendFuncSeparate", (uintptr_t)&glBlendFuncSeparate_soloader },
+#else
     { "glBlendFuncSeparate", (uintptr_t)&glBlendFuncSeparate },
+#endif
+#ifdef DQV_TRACE_GL
+    { "glBufferData", (uintptr_t)&glBufferData_soloader },
+#else
     { "glBufferData", (uintptr_t)&glBufferData },
+#endif
+#ifdef DQV_TRACE_GL
+    { "glBufferSubData", (uintptr_t)&glBufferSubData_soloader },
+#else
     { "glBufferSubData", (uintptr_t)&glBufferSubData },
+#endif
     { "glCheckFramebufferStatus", (uintptr_t)&glCheckFramebufferStatus },
     { "glClear", (uintptr_t)&glClear_soloader },
+#ifdef DQV_TRACE_GL
+    { "glClearColor", WRAP(glClearColor_soloader) },
+#else
     { "glClearColor", WRAP(glClearColor) },
+#endif
     { "glClearDepthf", WRAP(glClearDepthf) },
     { "glClearStencil", (uintptr_t)&glClearStencil },
     { "glColorMask", (uintptr_t)&glColorMask },
@@ -272,11 +288,11 @@
     { "glDepthFunc", (uintptr_t)&glDepthFunc },
     { "glDepthMask", (uintptr_t)&glDepthMask },
     { "glDisable", (uintptr_t)&glDisable_soloader },
-    { "glDisableVertexAttribArray", (uintptr_t)&glDisableVertexAttribArray },
+    { "glDisableVertexAttribArray", (uintptr_t)&glDisableVertexAttribArray_soloader },
     { "glDrawArrays", (uintptr_t)&glDrawArrays_soloader },
     { "glDrawElements", (uintptr_t)&glDrawElements_soloader },
     { "glEnable", (uintptr_t)&glEnable_soloader },
-    { "glEnableVertexAttribArray", (uintptr_t)&glEnableVertexAttribArray },
+    { "glEnableVertexAttribArray", (uintptr_t)&glEnableVertexAttribArray_soloader },
     { "glFinish", (uintptr_t)&glFinish },
     { "glFlush", (uintptr_t)&glFlush },
     { "glFramebufferRenderbuffer", (uintptr_t)&glFramebufferRenderbuffer },
@@ -340,7 +356,7 @@
     { "glUniformMatrix3fv", (uintptr_t)&glUniformMatrix3fv_soloader },
     { "glUniformMatrix4fv", (uintptr_t)&glUniformMatrix4fv_soloader },
     { "glUseProgram", (uintptr_t)&glUseProgram_soloader },
-    { "glVertexAttribPointer", (uintptr_t)&glVertexAttribPointer },
+    { "glVertexAttribPointer", (uintptr_t)&glVertexAttribPointer_soloader },
     { "glViewport", (uintptr_t)&glViewport_soloader },
     { "gmtime", (uintptr_t)&gmtime_soloader },
     { "inet_addr", (uintptr_t)&inet_addr_stub },
@@ -352,7 +368,7 @@
     { "inflate", (uintptr_t)&inflate_soloader },
 #else
     { "inflate", (uintptr_t)&inflate },
-#endif,
+#endif
     { "inflateEnd", (uintptr_t)&inflateEnd },
     { "inflateInit2_", (uintptr_t)&inflateInit2_ },
     { "inflateInit_", (uintptr_t)&inflateInit_ },

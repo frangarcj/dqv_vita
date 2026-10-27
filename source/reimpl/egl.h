@@ -125,6 +125,16 @@ void glTexSubImage2D_soloader(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLe
 void glTexParameteri_soloader(GLenum, GLenum, GLint);
 void glGenerateMipmap_soloader(GLenum);
 void glActiveTexture_soloader(GLenum);
+void glBindBuffer_soloader(GLenum, GLuint);
+#ifdef DQV_TRACE_GL
+void glClearColor_soloader(GLfloat r, GLfloat g, GLfloat b, GLfloat a);
+void glBufferData_soloader(GLenum, GLsizeiptr, const void *, GLenum);
+void glBufferSubData_soloader(GLenum, GLintptr, GLsizeiptr, const void *);
+void glBlendFuncSeparate_soloader(GLenum a, GLenum b, GLenum c, GLenum d);
+#endif
+void glEnableVertexAttribArray_soloader(GLuint);
+void glDisableVertexAttribArray_soloader(GLuint);
+void glVertexAttribPointer_soloader(GLuint, GLint, GLenum, GLboolean, GLsizei, const void *);
 void glViewport_soloader(GLint x, GLint y, GLsizei w, GLsizei h);
 void glScissor_soloader(GLint x, GLint y, GLsizei w, GLsizei h);
 
