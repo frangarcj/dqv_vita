@@ -39,6 +39,7 @@ static State g_state;
 static unsigned g_prevButtons;
 static bool g_swapConfirm;
 static bool g_preGame = true;
+static float g_injX, g_injY; static int g_injFrames = 0;
 static int g_synthTap = 0;              // frames left of a synthesised centre tap (pre-game face button)
 
 // touch state machine (06 §2)
@@ -194,6 +195,7 @@ void Init() {
   LoadScript();
 }
 void SetPreGame(bool pre) { g_preGame = pre; }
+void InjectTap(float x, float y, int holdFrames) { g_injX = x; g_injY = y; g_injFrames = holdFrames; }
 
 bool TouchToLogical(int rawX, int rawY, float* lx, float* ly) {
   float sx = (float)(rawX / 2), sy = (float)(rawY / 2);           // display pixels (integer division: raw 1087 -> 543), origin top-left
@@ -285,6 +287,15 @@ void Poll() {
   // ---- buttons: hardware | script
   SceCtrlData pad; memset(&pad, 0, sizeof(pad)); pad.lx = pad.ly = pad.rx = pad.ry = 128;
   if (sceCtrlPeekBufferPositive(0, &pad, 1) <= 0) { pad.buttons = 0; pad.lx = pad.ly = pad.rx = pad.ry = 128; }
+  {   // Latch presses that began and ended between two polls (a short tap during a slow frame: map load, 100+ ms hitch): OR the buttons of every sample newer than the previous poll.
+    // The pulse lasts one frame, so the toggle (rising edge) the native expects is produced like for a normal tap.
+    static uint64_t s_lastTs = 0; SceCtrlData buf[16];
+    int n = sceCtrlPeekBufferPositive(0, buf, 16);
+    unsigned acc = 0; uint64_t newest = s_lastTs;
+    for (int i = 0; i < n; i++) if (buf[i].timeStamp > s_lastTs) { acc |= buf[i].buttons; if (buf[i].timeStamp > newest) newest = buf[i].timeStamp; }
+    s_lastTs = newest;
+    pad.buttons |= acc;
+  }
   unsigned b = pad.buttons | g_sButtons;
   int lx = pad.lx, ly = pad.ly, rx = pad.rx;
   if (g_sLx != 128 || g_sLy != 128) { lx = g_sLx; ly = g_sLy; }
@@ -320,6 +331,7 @@ void Poll() {
     if (g_preGame && (edge & (SCE_CTRL_CROSS | SCE_CTRL_CIRCLE | SCE_CTRL_TRIANGLE | SCE_CTRL_SQUARE))) g_synthTap = 2;
     if (g_synthTap > 0) { g_synthTap--; smp[ns++] = { true, Layout::SurfaceW() * 0.5f, Layout::SurfaceH() * 0.5f }; g_state.held = 0; }
   }
+  if (ns == 0 && g_injFrames > 0) { smp[ns++] = { true, g_injX, g_injY }; g_injFrames--; }
   if (ns == 0 && g_sTouchDown) smp[ns++] = { true, g_sX, g_sY };
   if (ns == 0) {
     // sceTouchRead returns every sample since the last call (up to N): a down+up between two frames is not lost

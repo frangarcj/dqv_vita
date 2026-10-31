@@ -85,7 +85,7 @@ Install `dqvn.vpk` (from the [Releases](../../releases) page, or build it yourse
 |---|---|---|
 | D-pad / left stick | move | move the cursor |
 | Cross | confirm / talk-check (A) | confirm |
-| Circle | cancel / talk (B) | cancel / back |
+| Circle | party talk (B) | cancel / back; closes the area map |
 | Triangle | command menu | |
 | Square | area map | |
 | L / R (or right stick) | rotate the camera; L+R or R3 = reset north | |
