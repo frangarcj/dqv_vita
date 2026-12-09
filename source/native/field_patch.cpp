@@ -8,6 +8,8 @@
 //   0x162fb8  cmp r2, #20         -> #kFieldFwd         last column (loop while col - base <= 20)
 //   0x162fd0  suble r5, r3, #4    -> #kFieldBack        column reset at the start of each row
 //   0x0e5924  add r5, r5, #25     -> #kFieldCols        FieldSet row stride (quads)
+// drawSymbol also culls against the 256-unit portrait width. Use a 512-unit margin per side for the panoramic
+// view, including field zoom, the optional panel shift and symbol widths. The vertical bounds are unchanged.
 // The host mesh (Field::Init) uses the same width.  Every word is checked before it is written; a different libdq5core build is left alone.
 #include "native/field_patch.hpp"
 
@@ -30,6 +32,8 @@ bool PatchFieldBlock() {
     { 0x162fb8, 0xe3520014u, 0xe3520000u | kFieldFwd },
     { 0x162fd0, 0xd2435004u, 0xd2435000u | kFieldBack },
     { 0x0e5924, 0xe2855019u, 0xe2855000u | kFieldCols },
+    { 0x163280, 0xe0660002u, 0xe2420c02u },  // drawSymbol: sub r0, r2, #512 (left)
+    { 0x1632a0, 0xe0822006u, 0xe2822c02u },  // drawSymbol: add r2, r2, #512 (right)
   };
   (void)kDrawBlock;
   for (const Site& s : sites) if (*(volatile uint32_t*)(base + s.vaddr) != s.expect) { l_error("PatchFieldBlock: unexpected word %08x at +%x, not patching", *(volatile uint32_t*)(base + s.vaddr), s.vaddr); return false; }
@@ -38,7 +42,7 @@ bool PatchFieldBlock() {
     kuKernelCpuUnrestrictedMemcpy((void*)(base + s.vaddr), &w, sizeof(w));
     kuKernelFlushCaches((void*)(base + s.vaddr), 4);
   }
-  l_success("world map tile block widened to %d columns (back %d, forward %d)", kFieldCols, kFieldBack, kFieldFwd);
+  l_success("world map tile block widened to %d columns (back %d, forward %d); symbol culling widened", kFieldCols, kFieldBack, kFieldFwd);
   return true;
 }
 
