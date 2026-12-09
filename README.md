@@ -10,7 +10,7 @@ A native PS Vita port of the Android version of *Dragon Quest V: Hand of the Hea
 * Landscape display (the original is portrait-only; `layout=portrait` restores it). Physical controls plus touch, as on Android. Saves are the original format (`data1..5.dat`).
 * Cloud Save / Google Drive and the online present-code features are not available (the game shows its normal "connection failed" message).
 
-Status: playable up to the title screen, new game, intro and the menu system; field/battle/world-map rendering is still being completed (see [DEVELOPERS.md](DEVELOPERS.md)).
+Status: **v1.0.0-rc1 prerelease** ([Releases](../../releases)). Towns, dungeons, the world map, battles and the mini-games were played in the Vita3K emulator; the story has not been played through and this build has not been checked on a real Vita yet (see [DEVELOPERS.md](DEVELOPERS.md)).
 
 ## Setup (end users)
 
@@ -21,6 +21,7 @@ Status: playable up to the title screen, new game, intro and the menu system; fi
   ux0:tai/kubridge.skprx
   ```
   (reboot afterwards).
+* Install [FdFix](https://github.com/TheOfficialFloW/FdFix/releases/) (not needed if you use rePatch) so the game files stay open across a console suspend; the port also reopens them itself when a read fails.
 * `libshacccg.suprx` is **not needed** as long as `ux0:data/dqv/cg/*.bin` exists (prepared by step 3): the only programmable shaders are shipped precompiled. If you delete `cg/` the game falls back to compiling them
   and then needs `libshacccg.suprx` ([guide](https://samilops2.gitbook.io/vita-troubleshooting-guide/shader-compiler/extract-libshacccg.suprx)).
 
