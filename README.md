@@ -10,7 +10,7 @@ A native PS Vita port of the Android version of *Dragon Quest V: Hand of the Hea
 * Landscape display (the original is portrait-only; `layout=portrait` restores it). Physical controls plus touch, as on Android. Saves are the original format (`data1..5.dat`).
 * Cloud Save / Google Drive and the online present-code features are not available (the game shows its normal "connection failed" message).
 
-Status: **v1.0.0** ([Releases](../../releases)). Towns, dungeons, the world map, battles and the mini-games were played in the Vita3K emulator; the story has not been played through and this build has not been checked on a real Vita yet (see [DEVELOPERS.md](DEVELOPERS.md)).
+Status: **v1.0.1** ([Releases](../../releases)). Towns, dungeons, the world map, battles and the mini-games were played in the Vita3K emulator; the story has not been played through and this build has not been checked on a real Vita yet (see [DEVELOPERS.md](DEVELOPERS.md)).
 
 ## Setup (end users)
 
@@ -163,7 +163,7 @@ or use the container: see [.github/workflows/compilation.yml](.github/workflows/
 | `DQV_DEV_TOOLS` | ON for Debug, OFF for Release | test scenes (`*test<slot>.on`), engine self tests, scripted UI (`ui_*` keys) |
 | `DQVN_SLOT` | 1 | install slot 1-9 (title id `DQVN0000<slot>`, `saves<slot>`, `dqvn<slot>.log`): lets several builds coexist (development) |
 | `DQV_FAST_BOOT` | ON for Debug, OFF for Release | shortened boot logos (development) |
-| `VITA_VERSION` (edit CMakeLists) | `01.00` | version shown in the LiveArea / SFO |
+| `VITA_VERSION` (edit CMakeLists) | `01.01` | version shown in the LiveArea / SFO |
 
 LiveArea images (`extras/livearea/*.png`) are generated from the game's own launcher icon by `extras/livearea/src/make_art.py <apk>`; they remain Square Enix artwork, replace them if you redistribute a VPK.
 

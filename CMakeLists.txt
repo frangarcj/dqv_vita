@@ -18,7 +18,7 @@ set(DQVN_SLOT "1" CACHE STRING "Parallel install slot 1-9")
 set(VITA_TITLEID "DQVN0000${DQVN_SLOT}")   # the Unity+Mono experiment (port/) is DQVV00001
 add_definitions(-DDQVN_SLOT=${DQVN_SLOT})
 set(VITA_VPKNAME "dqvn")
-set(VITA_VERSION "01.00")
+set(VITA_VERSION "01.01")
 set(VITA_MKSFOEX_FLAGS "-d ATTRIBUTE2=12")
 
 set(PSVITAIP "192.168.0.25" CACHE STRING "PSVita IP (for FTP access)")
